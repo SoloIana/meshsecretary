@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import signal
 import time
+from importlib import import_module
 from pathlib import Path
 
 from meshsecretary.config import Settings
@@ -10,7 +11,9 @@ from meshsecretary.packets import (
     extract_text,
     format_log_line,
     packet_from_local_node,
-    sender_destination,
+    reply_channel,
+    reply_destination,
+    sender_names,
 )
 
 
@@ -23,25 +26,16 @@ class MeshSecretaryApp:
 
     def run(self) -> None:
         from pubsub import pub
-        import meshtastic.tcp_interface
 
         pub.subscribe(self.on_text_message, "meshtastic.receive.text")
         pub.subscribe(self.on_connection_established, "meshtastic.connection.established")
         pub.subscribe(self.on_connection_lost, "meshtastic.connection.lost")
 
         self._install_signal_handlers()
-        logging.info(
-            "Connecting to Meshtastic node at %s:%s",
-            self.settings.host,
-            self.settings.port,
-        )
+        self._log_connection_target()
 
         try:
-            self._interface = meshtastic.tcp_interface.TCPInterface(
-                hostname=self.settings.host,
-                portNumber=self.settings.port,
-                timeout=self.settings.connect_timeout_seconds,
-            )
+            self._interface = self._build_interface()
             while self._keep_running:
                 time.sleep(self.settings.poll_interval_seconds)
         finally:
@@ -68,14 +62,25 @@ class MeshSecretaryApp:
         message_text = extract_text(packet)
         self._append_log_line(format_log_line(packet, message_text))
 
-        destination = sender_destination(packet)
+        destination = reply_destination(packet)
         if destination is None:
-            logging.warning("Received a text message without sender information")
+            logging.warning("Received a text message without reply routing information")
             return
 
         try:
-            interface.sendText(self.settings.reply_message, destinationId=destination)
-            logging.info("Auto-replied to %s", destination)
+            reply_text = self._format_reply_message(packet, interface)
+        except Exception:
+            logging.exception("Failed to render auto-reply template for %s", destination)
+            return
+
+        channel_index = reply_channel(packet)
+        try:
+            interface.sendText(
+                reply_text,
+                destinationId=destination,
+                channelIndex=channel_index,
+            )
+            logging.info("Auto-replied to %s on channel %s", destination, channel_index)
         except Exception:
             logging.exception("Failed to send auto-reply to %s", destination)
 
@@ -86,6 +91,47 @@ class MeshSecretaryApp:
             log_file.write(f"{line}\n")
         logging.info("Logged received message to %s", log_path)
 
+    def _format_reply_message(self, packet, interface) -> str:
+        long_name, short_name = sender_names(packet, interface)
+        return self.settings.reply_message.format(
+            long_name=long_name,
+            short_name=short_name,
+        )
+
+    def _build_interface(self):
+        if self.settings.transport == "serial":
+            serial_interface = import_module("meshtastic.serial_interface")
+            kwargs = {"timeout": self.settings.connect_timeout_seconds}
+            if self.settings.serial_port is not None:
+                kwargs["devPath"] = self.settings.serial_port
+            return serial_interface.SerialInterface(**kwargs)
+
+        tcp_interface = import_module("meshtastic.tcp_interface")
+        return tcp_interface.TCPInterface(
+            hostname=self.settings.host,
+            portNumber=self.settings.port,
+            timeout=self.settings.connect_timeout_seconds,
+        )
+
+    def _log_connection_target(self) -> None:
+        if self.settings.transport == "serial":
+            if self.settings.serial_port is None:
+                logging.info(
+                    "Connecting to Meshtastic node over USB serial using auto-discovery"
+                )
+                return
+            logging.info(
+                "Connecting to Meshtastic node over USB serial at %s",
+                self.settings.serial_port,
+            )
+            return
+
+        logging.info(
+            "Connecting to Meshtastic node over TCP at %s:%s",
+            self.settings.host,
+            self.settings.port,
+        )
+
     def _install_signal_handlers(self) -> None:
         signal.signal(signal.SIGINT, self._handle_stop_signal)
         signal.signal(signal.SIGTERM, self._handle_stop_signal)
@@ -93,4 +139,3 @@ class MeshSecretaryApp:
     def _handle_stop_signal(self, signum, frame) -> None:
         logging.info("Stopping after signal %s", signum)
         self._keep_running = False
-

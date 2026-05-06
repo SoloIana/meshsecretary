@@ -7,8 +7,10 @@ from pathlib import Path
 
 @dataclass(frozen=True)
 class Settings:
+    transport: str
     host: str
     port: int
+    serial_port: str | None
     connect_timeout_seconds: int
     log_file: Path
     reply_message: str
@@ -22,8 +24,10 @@ def load_settings(config_path: Path) -> Settings:
     if not parser.read(config_path):
         raise FileNotFoundError(f"Could not read config file: {config_path}")
 
+    transport = parser.get("meshtastic", "transport", fallback="tcp").strip().lower()
     host = parser.get("meshtastic", "host", fallback="meshtastic.local").strip()
     port = parser.getint("meshtastic", "port", fallback=4403)
+    serial_port_value = parser.get("meshtastic", "serial_port", fallback="").strip()
     connect_timeout_seconds = parser.getint(
         "meshtastic",
         "connect_timeout_seconds",
@@ -33,7 +37,7 @@ def load_settings(config_path: Path) -> Settings:
     reply_message = parser.get(
         "secretary",
         "reply_message",
-        fallback="Got it. I'll pass it to my human.",
+        fallback="{long_name}({short_name}) Got it. I'll pass it to my human.",
     ).strip()
     poll_interval_seconds = parser.getfloat(
         "secretary",
@@ -42,12 +46,14 @@ def load_settings(config_path: Path) -> Settings:
     )
     log_level = parser.get("secretary", "log_level", fallback="INFO").strip().upper()
 
-    if not host:
-        raise ValueError("meshtastic.host must not be empty")
+    if transport not in {"tcp", "serial"}:
+        raise ValueError("meshtastic.transport must be either 'tcp' or 'serial'")
     if not log_file_value:
         raise ValueError("secretary.log_file must not be empty")
     if not reply_message:
         raise ValueError("secretary.reply_message must not be empty")
+    if transport == "tcp" and not host:
+        raise ValueError("meshtastic.host must not be empty for tcp transport")
     if port <= 0:
         raise ValueError("meshtastic.port must be a positive integer")
     if connect_timeout_seconds <= 0:
@@ -56,12 +62,13 @@ def load_settings(config_path: Path) -> Settings:
         raise ValueError("secretary.poll_interval_seconds must be positive")
 
     return Settings(
+        transport=transport,
         host=host,
         port=port,
+        serial_port=serial_port_value or None,
         connect_timeout_seconds=connect_timeout_seconds,
         log_file=Path(log_file_value),
         reply_message=reply_message,
         poll_interval_seconds=poll_interval_seconds,
         log_level=log_level,
     )
-

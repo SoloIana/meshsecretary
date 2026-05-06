@@ -2,17 +2,19 @@ Metadata-Version: 2.4
 Name: meshsecretary
 Version: 0.1.0
 Summary: A Meshtastic secretary that logs messages and replies automatically.
-Requires-Python: >=3.11
+Requires-Python: >=3.10
 Description-Content-Type: text/markdown
 Requires-Dist: meshtastic
 
 # MeshSecretary
 
-`meshsecretary` connects to a Meshtastic node over TCP, listens for text
-messages, appends each one to a plain text log file, and sends an automatic
-reply back to the sender.
+`meshsecretary` connects to a Meshtastic node over TCP or USB serial, listens
+for text messages, appends each one to a plain text log file, and sends an
+automatic reply back to the sender.
 
-The default configuration targets `meshtastic.local`.
+The repository sample config defaults to TCP with `meshtastic.local`. The
+packaged Ubuntu service config defaults to USB serial auto-discovery, which is
+useful for ESP32-based Meshtastic nodes connected directly over USB.
 
 ## Setup
 
@@ -39,9 +41,34 @@ from this repository.
 
 Edit [`config.ini`](/Users/iana/Development/meshsecretary/config.ini) to control:
 
-- the Meshtastic host and port
+- the Meshtastic transport: `tcp` or `serial`
+- the Meshtastic host and port for TCP connections
+- the serial device path for USB-connected radios, if you do not want auto-discovery
 - the message log filename
 - the automatic reply text
+
+Example TCP config:
+
+```ini
+[meshtastic]
+transport = tcp
+host = meshtastic.local
+port = 4403
+serial_port =
+connect_timeout_seconds = 30
+```
+
+Example USB serial config for an ESP32-based node:
+
+```ini
+[meshtastic]
+transport = serial
+serial_port = /dev/ttyUSB0
+connect_timeout_seconds = 30
+```
+
+If `transport = serial` and `serial_port` is blank, MeshSecretary asks the
+Meshtastic client library to auto-discover a single attached device.
 
 ## Run
 
@@ -81,3 +108,45 @@ uv run meshsecretary --config /path/to/config.ini
 
 Each received text message is appended to the configured log file as one line
 with a timestamp, sender metadata, and the message body.
+
+## Ubuntu Service Package
+
+This repository includes a small Debian package builder that assembles a
+`systemd` service and a `.deb` package without requiring `dpkg-buildpackage`.
+
+Build the package:
+
+```bash
+uv sync
+python3 packaging/ubuntu/build_deb.py
+```
+
+The builder vendors runtime dependencies from the local `.venv`, then writes a
+package like `dist/meshsecretary_0.1.0_all.deb`.
+
+Install it on Ubuntu:
+
+```bash
+sudo apt install ./dist/meshsecretary_0.1.0_all.deb
+```
+
+The package installs:
+
+- `/usr/bin/meshsecretary`
+- `/usr/lib/meshsecretary` with the application and vendored Python modules
+- `/etc/meshsecretary/config.ini`
+- `/lib/systemd/system/meshsecretary.service`
+
+After installation, edit `/etc/meshsecretary/config.ini` if needed, then
+enable the service:
+
+```bash
+sudo systemctl enable --now meshsecretary
+```
+
+For USB-connected ESP32 devices on Ubuntu, the packaged config already defaults
+to `transport = serial` with auto-discovery. If you prefer a fixed device path,
+set `serial_port` to something like `/dev/ttyUSB0` or `/dev/ttyACM0`.
+
+Logs are written to `/var/log/meshsecretary/messages.log` by default, and the
+service also logs to the system journal.

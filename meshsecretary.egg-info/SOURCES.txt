@@ -11,5 +11,6 @@ meshsecretary.egg-info/dependency_links.txt
 meshsecretary.egg-info/entry_points.txt
 meshsecretary.egg-info/requires.txt
 meshsecretary.egg-info/top_level.txt
+tests/test_app.py
 tests/test_config.py
 tests/test_packets.py

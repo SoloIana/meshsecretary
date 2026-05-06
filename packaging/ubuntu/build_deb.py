@@ -145,7 +145,7 @@ def write_control_files(
             "Depends: python3 (>= 3.10), systemd",
             f"Installed-Size: {installed_size}",
             "Description: Meshtastic auto-reply service with systemd integration",
-            " MeshSecretary listens for Meshtastic text packets over TCP, logs them,",
+            " MeshSecretary listens for Meshtastic text packets over TCP or USB serial, logs them,",
             " and automatically replies to the sender.",
             "",
         ]

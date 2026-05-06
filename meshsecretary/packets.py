@@ -6,6 +6,8 @@ from typing import Any
 
 
 Packet = dict[str, Any]
+BROADCAST_ADDR = "^all"
+BROADCAST_NUM = 0xFFFFFFFF
 
 
 def extract_text(packet: Packet) -> str:
@@ -26,6 +28,34 @@ def sender_destination(packet: Packet) -> Any:
     return packet.get("fromId") or packet.get("from")
 
 
+def reply_destination(packet: Packet) -> Any:
+    if packet.get("toId") == BROADCAST_ADDR or packet.get("to") == BROADCAST_NUM:
+        return BROADCAST_ADDR
+    return sender_destination(packet)
+
+
+def reply_channel(packet: Packet) -> int:
+    channel = packet.get("channel", packet.get("channelIndex", 0))
+    try:
+        return int(channel)
+    except (TypeError, ValueError):
+        return 0
+
+
+def sender_names(packet: Packet, interface: Any) -> tuple[str, str]:
+    user = packet.get("user")
+    if not isinstance(user, dict):
+        user = _lookup_sender_user(packet, interface)
+
+    fallback_name = str(packet.get("fromId") or packet.get("from") or "unknown")
+    if not isinstance(user, dict):
+        return fallback_name, fallback_name
+
+    long_name = user.get("longName") or fallback_name
+    short_name = user.get("shortName") or fallback_name
+    return str(long_name), str(short_name)
+
+
 def packet_from_local_node(packet: Packet, local_node_num: int | None) -> bool:
     if local_node_num is None:
         return False
@@ -43,3 +73,26 @@ def format_log_line(packet: Packet, text: str, now: datetime | None = None) -> s
         f"{timestamp} | from_id={sender_id} | from_num={sender_num} | "
         f"to_id={recipient_id} | channel={channel} | text={clean_text}"
     )
+
+
+def _lookup_sender_user(packet: Packet, interface: Any) -> dict[str, Any] | None:
+    sender_id = packet.get("fromId")
+    sender_num = packet.get("from")
+
+    for collection_name, key in (("nodes", sender_id), ("nodesByNum", sender_num)):
+        if key is None:
+            continue
+
+        collection = getattr(interface, collection_name, None)
+        if collection is None or not hasattr(collection, "get"):
+            continue
+
+        node = collection.get(key)
+        if not isinstance(node, dict):
+            continue
+
+        user = node.get("user")
+        if isinstance(user, dict):
+            return user
+
+    return None
