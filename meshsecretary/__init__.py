@@ -1,0 +1,2 @@
+"""Meshtastic secretary app."""
+

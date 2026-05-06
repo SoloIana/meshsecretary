@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "meshsecretary"
+version = "0.1.0"
+description = "A Meshtastic secretary that logs messages and replies automatically."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "meshtastic",
+]
+
+[project.scripts]
+meshsecretary = "meshsecretary.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["meshsecretary*"]

@@ -1,0 +1,83 @@
+Metadata-Version: 2.4
+Name: meshsecretary
+Version: 0.1.0
+Summary: A Meshtastic secretary that logs messages and replies automatically.
+Requires-Python: >=3.11
+Description-Content-Type: text/markdown
+Requires-Dist: meshtastic
+
+# MeshSecretary
+
+`meshsecretary` connects to a Meshtastic node over TCP, listens for text
+messages, appends each one to a plain text log file, and sends an automatic
+reply back to the sender.
+
+The default configuration targets `meshtastic.local`.
+
+## Setup
+
+1. Create and activate a virtual environment.
+2. Install the project:
+
+```bash
+pip install -e .
+```
+
+## Setup With uv
+
+If you use `uv`, you can create the virtual environment and install the
+project dependencies with:
+
+```bash
+uv sync
+```
+
+That will create `.venv` automatically if needed and install the local package
+from this repository.
+
+## Configuration
+
+Edit [`config.ini`](/Users/iana/Development/meshsecretary/config.ini) to control:
+
+- the Meshtastic host and port
+- the message log filename
+- the automatic reply text
+
+## Run
+
+```bash
+meshsecretary
+```
+
+Or:
+
+```bash
+python -m meshsecretary
+```
+
+With `uv`:
+
+```bash
+uv run meshsecretary
+```
+
+Or:
+
+```bash
+uv run python -m meshsecretary
+```
+
+To use a different config file:
+
+```bash
+meshsecretary --config /path/to/config.ini
+```
+
+With `uv`:
+
+```bash
+uv run meshsecretary --config /path/to/config.ini
+```
+
+Each received text message is appended to the configured log file as one line
+with a timestamp, sender metadata, and the message body.
