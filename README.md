@@ -114,12 +114,16 @@ python3 packaging/ubuntu/build_deb.py
 ```
 
 The builder vendors runtime dependencies from the local `.venv`, then writes a
-package like `dist/meshsecretary_0.1.0_all.deb`.
+package like `dist/meshsecretary_0.1.0_amd64.deb`.
 
 Install it on Ubuntu:
 
 ```bash
-sudo apt install ./dist/meshsecretary_0.1.0_all.deb
+sudo apt install ./dist/meshsecretary_0.1.0_amd64.deb
+
+GitHub Actions builds the Debian package automatically for pull requests and
+pushes to `main`, and publishes the `amd64` `.deb` to a GitHub Release when
+you push a tag like `v0.1.0`.
 ```
 
 The package installs:

@@ -41,6 +41,11 @@ def parse_args() -> argparse.Namespace:
         default="MeshSecretary Maintainers <packages@example.invalid>",
         help="Maintainer value written into the Debian control file.",
     )
+    parser.add_argument(
+        "--architecture",
+        default="amd64",
+        help="Debian package architecture to write into control metadata.",
+    )
     return parser.parse_args()
 
 
@@ -131,6 +136,7 @@ def write_control_files(
     control_root: Path,
     version: str,
     maintainer: str,
+    architecture: str,
 ) -> None:
     total_bytes = sum(path.stat().st_size for path in iter_files(data_root))
     installed_size = max(1, math.ceil(total_bytes / 1024))
@@ -140,7 +146,7 @@ def write_control_files(
             f"Version: {version}",
             "Section: net",
             "Priority: optional",
-            "Architecture: all",
+            f"Architecture: {architecture}",
             f"Maintainer: {maintainer}",
             "Depends: python3 (>= 3.10), systemd",
             f"Installed-Size: {installed_size}",
@@ -197,7 +203,12 @@ def write_ar_archive(destination: Path, members: list[tuple[str, bytes]]) -> Non
                 handle.write(b"\n")
 
 
-def build_package(root: Path, output_dir: Path, maintainer: str) -> Path:
+def build_package(
+    root: Path,
+    output_dir: Path,
+    maintainer: str,
+    architecture: str,
+) -> Path:
     version = load_version(root)
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -211,14 +222,14 @@ def build_package(root: Path, output_dir: Path, maintainer: str) -> Path:
         stage_rootfs(root, data_root)
         stage_application(root, data_root)
         stage_vendored_packages(root, data_root)
-        write_control_files(data_root, control_root, version, maintainer)
+        write_control_files(data_root, control_root, version, maintainer, architecture)
 
         data_tar = temp_dir / "data.tar.gz"
         control_tar = temp_dir / "control.tar.gz"
         build_tarball(data_root, data_tar)
         build_tarball(control_root, control_tar)
 
-        package_path = output_dir / f"{PACKAGE_NAME}_{version}_all.deb"
+        package_path = output_dir / f"{PACKAGE_NAME}_{version}_{architecture}.deb"
         members = [
             ("debian-binary", b"2.0\n"),
             ("control.tar.gz", control_tar.read_bytes()),
@@ -231,7 +242,12 @@ def build_package(root: Path, output_dir: Path, maintainer: str) -> Path:
 def main() -> None:
     args = parse_args()
     root = repo_root()
-    package_path = build_package(root, args.output_dir, args.maintainer)
+    package_path = build_package(
+        root,
+        args.output_dir,
+        args.maintainer,
+        args.architecture,
+    )
     print(package_path)
 
 
