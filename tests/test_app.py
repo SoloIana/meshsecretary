@@ -364,7 +364,7 @@ class OnTextMessageTests(unittest.TestCase):
                 channelIndex=2,
             )
 
-    def test_cmd_command_lists_available_commands(self) -> None:
+    def test_cmd_command_lists_available_commands_in_direct_message(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             settings = Settings(
                 transport="tcp",
@@ -389,6 +389,45 @@ class OnTextMessageTests(unittest.TestCase):
             packet = {
                 "fromId": "!sender",
                 "from": 123,
+                "toId": "!secretary",
+                "to": 456,
+                "channelIndex": 1,
+                "decoded": {"text": "*cmd"},
+            }
+
+            app.on_text_message(packet, interface)
+
+            interface.sendText.assert_called_once_with(
+                DEFAULT_COMMAND_LIST,
+                destinationId="!sender",
+                channelIndex=1,
+            )
+
+    def test_cmd_command_hides_password_commands_on_broadcast_channel(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings = Settings(
+                transport="tcp",
+                host="meshtastic.local",
+                port=4403,
+                serial_port=None,
+                connect_timeout_seconds=30,
+                log_file=Path(temp_dir) / "messages.log",
+                message_db_file=Path(temp_dir) / "messages.db",
+                reply_message="fallback",
+                command_prefix="*",
+                command_echo_reply="{message}",
+                command_intro_reply_with_name="Hello, {name}! Nice to meet you",
+                command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
+                command_list_reply=DEFAULT_COMMAND_LIST,
+                command_read_password_hash=hash_read_password("secret-pass"),
+                poll_interval_seconds=1.0,
+                log_level="INFO",
+            )
+            app = MeshSecretaryApp(settings)
+            interface = types.SimpleNamespace(sendText=Mock())
+            packet = {
+                "fromId": "!sender",
+                "from": 123,
                 "toId": "^all",
                 "to": 0xFFFFFFFF,
                 "channel": 2,
@@ -398,7 +437,7 @@ class OnTextMessageTests(unittest.TestCase):
             app.on_text_message(packet, interface)
 
             interface.sendText.assert_called_once_with(
-                DEFAULT_COMMAND_LIST,
+                "*echo <message>\n*intro [name]\n*cmd",
                 destinationId="^all",
                 channelIndex=2,
             )
@@ -446,6 +485,45 @@ class OnTextMessageTests(unittest.TestCase):
 
             interface.sendText.assert_called_once_with(
                 "alpha.txt\nbeta.log",
+                destinationId="!sender",
+                channelIndex=1,
+            )
+
+    def test_ls_command_rejects_extra_path_argument(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings = Settings(
+                transport="tcp",
+                host="meshtastic.local",
+                port=4403,
+                serial_port=None,
+                connect_timeout_seconds=30,
+                log_file=Path(temp_dir) / "messages.log",
+                message_db_file=Path(temp_dir) / "messages.db",
+                reply_message="fallback",
+                command_prefix="*",
+                command_echo_reply="{message}",
+                command_intro_reply_with_name="Hello, {name}! Nice to meet you",
+                command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
+                command_list_reply=DEFAULT_COMMAND_LIST,
+                command_read_password_hash=hash_read_password("secret-pass"),
+                poll_interval_seconds=1.0,
+                log_level="INFO",
+            )
+            app = MeshSecretaryApp(settings)
+            interface = types.SimpleNamespace(sendText=Mock())
+            packet = {
+                "fromId": "!sender",
+                "from": 123,
+                "toId": "!secretary",
+                "to": 456,
+                "channelIndex": 1,
+                "decoded": {"text": "*ls secret-pass ../../home/me/my_secret_file.txt"},
+            }
+
+            app.on_text_message(packet, interface)
+
+            interface.sendText.assert_called_once_with(
+                "Usage: *ls <password>",
                 destinationId="!sender",
                 channelIndex=1,
             )

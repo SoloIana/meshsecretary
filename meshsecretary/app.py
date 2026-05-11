@@ -171,7 +171,7 @@ class MeshSecretaryApp:
                 return self.settings.command_intro_reply_with_name.format(name=args)
             return self.settings.command_intro_reply_without_name
         if command == "cmd":
-            return self.settings.command_list_reply
+            return self._format_cmd_command_reply(packet)
         if command == "read":
             return self._format_read_command_reply(packet, args)
         if command == "ls":
@@ -207,14 +207,25 @@ class MeshSecretaryApp:
 
         return self._read_saved_messages(skip_count)
 
+    def _format_cmd_command_reply(self, packet) -> str:
+        if self._is_direct_message(packet):
+            return self.settings.command_list_reply
+
+        return "\n".join(
+            line
+            for line in self.settings.command_list_reply.splitlines()
+            if "<password>" not in line
+        )
+
     def _format_ls_command_reply(self, packet, args: str):
         if not self._is_direct_message(packet):
             logging.info("Ignoring ls command received outside a direct message")
             return _NO_COMMAND_REPLY
 
-        password = args.strip()
-        if not password:
+        parts = args.split()
+        if len(parts) != 1:
             return f"Usage: {self.settings.command_prefix}ls <password>"
+        password = parts[0]
 
         access_error = self._verify_command_password(password)
         if access_error is not None:
