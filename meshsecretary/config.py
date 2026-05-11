@@ -2,12 +2,18 @@ from __future__ import annotations
 
 from configparser import ConfigParser
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 
 
-@dataclass(frozen=True)
+class Transport(StrEnum):
+    TCP = "tcp"
+    SERIAL = "serial"
+
+
+@dataclass(frozen=True, slots=True)
 class Settings:
-    transport: str
+    transport: Transport
     host: str
     port: int
     serial_port: str | None
@@ -31,7 +37,7 @@ def load_settings(config_path: Path) -> Settings:
     if not parser.read(config_path):
         raise FileNotFoundError(f"Could not read config file: {config_path}")
 
-    transport = parser.get("meshtastic", "transport", fallback="tcp").strip().lower()
+    transport = _load_transport(parser)
     host = parser.get("meshtastic", "host", fallback="meshtastic.local").strip()
     port = parser.getint("meshtastic", "port", fallback=4403)
     serial_port_value = parser.get("meshtastic", "serial_port", fallback="").strip()
@@ -80,8 +86,6 @@ def load_settings(config_path: Path) -> Settings:
     )
     log_level = parser.get("secretary", "log_level", fallback="INFO").strip().upper()
 
-    if transport not in {"tcp", "serial"}:
-        raise ValueError("meshtastic.transport must be either 'tcp' or 'serial'")
     if not log_file_value:
         raise ValueError("secretary.log_file must not be empty")
     if not message_db_file_value:
@@ -98,7 +102,7 @@ def load_settings(config_path: Path) -> Settings:
         raise ValueError("commands.intro_reply_without_name must not be empty")
     if not command_list_reply:
         raise ValueError("commands.list_reply must not be empty")
-    if transport == "tcp" and not host:
+    if transport is Transport.TCP and not host:
         raise ValueError("meshtastic.host must not be empty for tcp transport")
     if port <= 0:
         raise ValueError("meshtastic.port must be a positive integer")
@@ -125,3 +129,11 @@ def load_settings(config_path: Path) -> Settings:
         poll_interval_seconds=poll_interval_seconds,
         log_level=log_level,
     )
+
+
+def _load_transport(parser: ConfigParser) -> Transport:
+    raw_transport = parser.get("meshtastic", "transport", fallback="tcp").strip().lower()
+    try:
+        return Transport(raw_transport)
+    except ValueError as exc:
+        raise ValueError("meshtastic.transport must be either 'tcp' or 'serial'") from exc

@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import math
 from pathlib import Path
+import re
 import shutil
 import tarfile
 import tempfile
@@ -54,10 +55,22 @@ def repo_root() -> Path:
 
 
 def load_version(root: Path) -> str:
+    data = load_pyproject(root)
+    return data["project"]["version"]
+
+
+def load_python_dependency(root: Path) -> str:
+    requires_python = load_pyproject(root)["project"]["requires-python"]
+    match = re.fullmatch(r">=\s*(\d+\.\d+)", requires_python)
+    if match is None:
+        raise ValueError(f"Unsupported requires-python format: {requires_python}")
+    return f"python3 (>= {match.group(1)})"
+
+
+def load_pyproject(root: Path) -> dict:
     pyproject = root / "pyproject.toml"
     with pyproject.open("rb") as handle:
-        data = tomllib.load(handle)
-    return data["project"]["version"]
+        return tomllib.load(handle)
 
 
 def find_site_packages(root: Path) -> Path:
@@ -132,6 +145,7 @@ def write_md5sums(data_root: Path, control_root: Path) -> None:
 
 
 def write_control_files(
+    root: Path,
     data_root: Path,
     control_root: Path,
     version: str,
@@ -140,6 +154,7 @@ def write_control_files(
 ) -> None:
     total_bytes = sum(path.stat().st_size for path in iter_files(data_root))
     installed_size = max(1, math.ceil(total_bytes / 1024))
+    python_dependency = load_python_dependency(root)
     control_text = "\n".join(
         [
             f"Package: {PACKAGE_NAME}",
@@ -148,7 +163,7 @@ def write_control_files(
             "Priority: optional",
             f"Architecture: {architecture}",
             f"Maintainer: {maintainer}",
-            "Depends: python3 (>= 3.10), systemd",
+            f"Depends: {python_dependency}, systemd",
             f"Installed-Size: {installed_size}",
             "Description: Meshtastic auto-reply service with systemd integration",
             " MeshSecretary listens for Meshtastic text packets over TCP or USB serial, logs them,",
@@ -162,7 +177,7 @@ def write_control_files(
         encoding="utf-8",
     )
 
-    scripts_root = repo_root() / "packaging" / "ubuntu" / "control"
+    scripts_root = root / "packaging" / "ubuntu" / "control"
     for script_name in ("postinst", "postrm"):
         destination = control_root / script_name
         clean_copy(scripts_root / script_name, destination)
@@ -222,7 +237,7 @@ def build_package(
         stage_rootfs(root, data_root)
         stage_application(root, data_root)
         stage_vendored_packages(root, data_root)
-        write_control_files(data_root, control_root, version, maintainer, architecture)
+        write_control_files(root, data_root, control_root, version, maintainer, architecture)
 
         data_tar = temp_dir / "data.tar.gz"
         control_tar = temp_dir / "control.tar.gz"

@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from importlib import import_module
 from pathlib import Path
 
-from meshsecretary.config import Settings
+from meshsecretary.config import Settings, Transport
 from meshsecretary.packets import (
     BROADCAST_ADDR,
     BROADCAST_NUM,
@@ -395,7 +395,7 @@ class MeshSecretaryApp:
         return match
 
     def _build_interface(self):
-        if self.settings.transport == "serial":
+        if self.settings.transport is Transport.SERIAL:
             serial_interface = import_module("meshtastic.serial_interface")
             kwargs = {"timeout": self.settings.connect_timeout_seconds}
             if self.settings.serial_port is not None:
@@ -410,7 +410,7 @@ class MeshSecretaryApp:
         )
 
     def _log_connection_target(self) -> None:
-        if self.settings.transport == "serial":
+        if self.settings.transport is Transport.SERIAL:
             if self.settings.serial_port is None:
                 logging.info(
                     "Connecting to Meshtastic node over USB serial using auto-discovery"

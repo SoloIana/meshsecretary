@@ -98,6 +98,7 @@ class UbuntuPackagingTests(unittest.TestCase):
             )
             control_text = control_tar.extractfile("control").read().decode("utf-8")
             self.assertIn("Architecture: amd64", control_text)
+            self.assertIn("Depends: python3 (>= 3.14), systemd", control_text)
 
 
 if __name__ == "__main__":

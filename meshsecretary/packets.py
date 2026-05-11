@@ -5,7 +5,9 @@ from datetime import datetime, timezone
 from typing import Any
 
 
-Packet = dict[str, Any]
+type Packet = dict[str, Any]
+type PacketAddress = str | int | None
+
 BROADCAST_ADDR = "^all"
 BROADCAST_NUM = 0xFFFFFFFF
 
@@ -24,11 +26,11 @@ def extract_text(packet: Packet) -> str:
     return str(payload)
 
 
-def sender_destination(packet: Packet) -> Any:
+def sender_destination(packet: Packet) -> PacketAddress:
     return packet.get("fromId") or packet.get("from")
 
 
-def reply_destination(packet: Packet) -> Any:
+def reply_destination(packet: Packet) -> PacketAddress:
     if packet.get("toId") == BROADCAST_ADDR or packet.get("to") == BROADCAST_NUM:
         return BROADCAST_ADDR
     return sender_destination(packet)

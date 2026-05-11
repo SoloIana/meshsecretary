@@ -7,7 +7,7 @@ name = "meshsecretary"
 version = "0.1.0"
 description = "A Meshtastic secretary that logs messages and replies automatically."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.14"
 dependencies = [
   "meshtastic",
 ]
@@ -15,5 +15,13 @@ dependencies = [
 [project.scripts]
 meshsecretary = "meshsecretary.__main__:main"
 
+[dependency-groups]
+dev = [
+  "pytest>=8.4,<9",
+]
+
 [tool.setuptools.packages.find]
 include = ["meshsecretary*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

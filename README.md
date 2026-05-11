@@ -10,8 +10,9 @@ useful for ESP32-based Meshtastic nodes connected directly over USB.
 
 ## Setup
 
-1. Create and activate a virtual environment.
-2. Install the project:
+1. Use Python 3.14.
+2. Create and activate a virtual environment.
+3. Install the project:
 
 ```bash
 pip install -e .
@@ -23,11 +24,11 @@ If you use `uv`, you can create the virtual environment and install the
 project dependencies with:
 
 ```bash
-uv sync
+uv sync --group dev
 ```
 
-That will create `.venv` automatically if needed and install the local package
-from this repository.
+That will create `.venv` automatically if needed, install the local package
+from this repository, and bring in the dev tools used by the test suite.
 
 ## Configuration
 
@@ -125,8 +126,8 @@ This repository includes a small Debian package builder that assembles a
 Build the package:
 
 ```bash
-uv sync
-python3 packaging/ubuntu/build_deb.py
+uv sync --group dev
+uv run python packaging/ubuntu/build_deb.py
 ```
 
 The builder vendors runtime dependencies from the local `.venv`, then writes a
@@ -136,6 +137,7 @@ Install it on Ubuntu:
 
 ```bash
 sudo apt install ./dist/meshsecretary_0.1.0_amd64.deb
+```
 
 GitHub Actions builds the Debian package automatically for pull requests and
 pushes to `main`, and publishes the `amd64` `.deb` to a GitHub Release when
@@ -176,7 +178,7 @@ the service also logs to the system journal.
 Generate a new 128-bit password:
 
 ```bash
-python3 - <<'PY'
+uv run python - <<'PY'
 import secrets
 print(secrets.token_urlsafe(16))
 PY
@@ -185,7 +187,7 @@ PY
 Generate a PBKDF2-SHA256 hash for that password:
 
 ```bash
-python3 - <<'PY'
+uv run python - <<'PY'
 import getpass
 import hashlib
 import secrets
