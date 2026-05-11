@@ -4,6 +4,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+import sqlite3
 from unittest.mock import Mock, patch
 
 from meshsecretary.app import MeshSecretaryApp
@@ -19,6 +20,7 @@ class BuildInterfaceTests(unittest.TestCase):
             serial_port=None,
             connect_timeout_seconds=30,
             log_file=Path("messages.log"),
+            message_db_file=Path("messages.db"),
             reply_message="Roger that.",
             command_prefix="*",
             command_echo_reply="{message}",
@@ -63,6 +65,7 @@ class BuildInterfaceTests(unittest.TestCase):
             serial_port="/dev/ttyUSB0",
             connect_timeout_seconds=30,
             log_file=Path("messages.log"),
+            message_db_file=Path("messages.db"),
             reply_message="Roger that.",
             command_prefix="*",
             command_echo_reply="{message}",
@@ -101,6 +104,7 @@ class BuildInterfaceTests(unittest.TestCase):
             serial_port=None,
             connect_timeout_seconds=30,
             log_file=Path("messages.log"),
+            message_db_file=Path("messages.db"),
             reply_message="Roger that.",
             command_prefix="*",
             command_echo_reply="{message}",
@@ -139,6 +143,7 @@ class OnTextMessageTests(unittest.TestCase):
                 serial_port=None,
                 connect_timeout_seconds=30,
                 log_file=Path(temp_dir) / "messages.log",
+                message_db_file=Path(temp_dir) / "messages.db",
                 reply_message="{long_name}({short_name}) Got it. I'll pass it to my human.",
                 command_prefix="*",
                 command_echo_reply="{message}",
@@ -178,6 +183,14 @@ class OnTextMessageTests(unittest.TestCase):
                 channelIndex=2,
             )
 
+            with sqlite3.connect(settings.message_db_file) as connection:
+                rows = connection.execute(
+                    "SELECT sender_short, sender_full, text FROM messages"
+                ).fetchall()
+
+            self.assertEqual(rows, [("shrt", "LongName", "hello")])
+            self.assertFalse(settings.log_file.exists())
+
     def test_direct_message_replies_to_sender_when_not_broadcast(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             settings = Settings(
@@ -187,6 +200,7 @@ class OnTextMessageTests(unittest.TestCase):
                 serial_port=None,
                 connect_timeout_seconds=30,
                 log_file=Path(temp_dir) / "messages.log",
+                message_db_file=Path(temp_dir) / "messages.db",
                 reply_message="{long_name}/{short_name}",
                 command_prefix="*",
                 command_echo_reply="{message}",
@@ -224,6 +238,7 @@ class OnTextMessageTests(unittest.TestCase):
                 serial_port=None,
                 connect_timeout_seconds=30,
                 log_file=Path(temp_dir) / "messages.log",
+                message_db_file=Path(temp_dir) / "messages.db",
                 reply_message="fallback",
                 command_prefix="*",
                 command_echo_reply="{message}",
@@ -251,6 +266,8 @@ class OnTextMessageTests(unittest.TestCase):
                 destinationId="^all",
                 channelIndex=2,
             )
+            self.assertTrue(settings.log_file.exists())
+            self.assertFalse(settings.message_db_file.exists())
 
     def test_intro_command_uses_name_when_provided(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -261,6 +278,7 @@ class OnTextMessageTests(unittest.TestCase):
                 serial_port=None,
                 connect_timeout_seconds=30,
                 log_file=Path(temp_dir) / "messages.log",
+                message_db_file=Path(temp_dir) / "messages.db",
                 reply_message="fallback",
                 command_prefix="*",
                 command_echo_reply="{message}",
@@ -298,6 +316,7 @@ class OnTextMessageTests(unittest.TestCase):
                 serial_port=None,
                 connect_timeout_seconds=30,
                 log_file=Path(temp_dir) / "messages.log",
+                message_db_file=Path(temp_dir) / "messages.db",
                 reply_message="fallback",
                 command_prefix="*",
                 command_echo_reply="{message}",
@@ -335,6 +354,7 @@ class OnTextMessageTests(unittest.TestCase):
                 serial_port=None,
                 connect_timeout_seconds=30,
                 log_file=Path(temp_dir) / "messages.log",
+                message_db_file=Path(temp_dir) / "messages.db",
                 reply_message="fallback",
                 command_prefix="*",
                 command_echo_reply="{message}",

@@ -3,7 +3,9 @@ from __future__ import annotations
 import logging
 import re
 import signal
+import sqlite3
 import time
+from datetime import datetime, timezone
 from importlib import import_module
 from pathlib import Path
 
@@ -63,7 +65,10 @@ class MeshSecretaryApp:
             return
 
         message_text = extract_text(packet)
-        self._append_log_line(format_log_line(packet, message_text))
+        if self._is_command_message(message_text):
+            self._append_log_line(format_log_line(packet, message_text))
+        else:
+            self._save_message_to_database(packet, interface, message_text)
 
         destination = reply_destination(packet)
         if destination is None:
@@ -94,6 +99,38 @@ class MeshSecretaryApp:
             log_file.write(f"{line}\n")
         logging.info("Logged received message to %s", log_path)
 
+    def _save_message_to_database(self, packet, interface, message_text: str) -> None:
+        db_path = Path(self.settings.message_db_file)
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+
+        sender_full, sender_short = sender_names(packet, interface)
+        receive_time = datetime.now(timezone.utc).isoformat()
+
+        with sqlite3.connect(db_path) as connection:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS messages (
+                    sender_short TEXT NOT NULL,
+                    sender_full TEXT NOT NULL,
+                    text TEXT NOT NULL,
+                    receive_time TEXT NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                """
+                INSERT INTO messages (
+                    sender_short,
+                    sender_full,
+                    text,
+                    receive_time
+                ) VALUES (?, ?, ?, ?)
+                """,
+                (sender_short, sender_full, message_text, receive_time),
+            )
+
+        logging.info("Saved received message to %s", db_path)
+
     def _format_reply_message(self, packet, interface) -> str:
         command_reply = self._format_command_reply(packet)
         if command_reply is not None:
@@ -107,11 +144,8 @@ class MeshSecretaryApp:
 
     def _format_command_reply(self, packet) -> str | None:
         message_text = extract_text(packet).strip()
-        if not message_text:
-            return None
-
-        match = self._COMMAND_PATTERN.match(message_text)
-        if match is None or match.group("prefix") != self.settings.command_prefix:
+        match = self._match_command(message_text)
+        if match is None:
             return None
 
         command = match.group("command").lower()
@@ -126,6 +160,18 @@ class MeshSecretaryApp:
         if command == "cmd":
             return self.settings.command_list_reply
         return None
+
+    def _is_command_message(self, message_text: str) -> bool:
+        return self._match_command(message_text.strip()) is not None
+
+    def _match_command(self, message_text: str):
+        if not message_text:
+            return None
+
+        match = self._COMMAND_PATTERN.match(message_text)
+        if match is None or match.group("prefix") != self.settings.command_prefix:
+            return None
+        return match
 
     def _build_interface(self):
         if self.settings.transport == "serial":

@@ -19,6 +19,7 @@ connect_timeout_seconds = 45
 
 [secretary]
 log_file = logs/inbox.log
+message_db_file = logs/inbox.db
 reply_message = Roger that.
 poll_interval_seconds = 2.5
 log_level = debug
@@ -45,6 +46,7 @@ list_reply = *echo <message>
         self.assertEqual(settings.serial_port, "/dev/ttyUSB0")
         self.assertEqual(settings.connect_timeout_seconds, 45)
         self.assertEqual(settings.log_file, Path("logs/inbox.log"))
+        self.assertEqual(settings.message_db_file, Path("logs/inbox.db"))
         self.assertEqual(settings.reply_message, "Roger that.")
         self.assertEqual(settings.command_prefix, "*")
         self.assertEqual(settings.command_echo_reply, "{message}")
@@ -78,6 +80,7 @@ reply_message = Roger that.
 
         self.assertEqual(settings.transport, "tcp")
         self.assertIsNone(settings.serial_port)
+        self.assertEqual(settings.message_db_file, Path("messages.db"))
 
     def test_reply_message_keeps_python_format_placeholders(self) -> None:
         config_text = """

@@ -1,8 +1,8 @@
 # MeshSecretary
 
 `meshsecretary` connects to a Meshtastic node over TCP or USB serial, listens
-for text messages, appends each one to a plain text log file, and sends an
-automatic reply back to the sender.
+for text messages, stores non-command messages in SQLite, writes command
+messages to a plain text log, and sends an automatic reply back to the sender.
 
 The repository sample config defaults to TCP with `meshtastic.local`. The
 packaged Ubuntu service config defaults to USB serial auto-discovery, which is
@@ -36,7 +36,8 @@ Edit [`config.ini`](/Users/iana/Development/meshsecretary/config.ini) to control
 - the Meshtastic transport: `tcp` or `serial`
 - the Meshtastic host and port for TCP connections
 - the serial device path for USB-connected radios, if you do not want auto-discovery
-- the message log filename
+- the command log filename
+- the SQLite database filename for non-command messages
 - the automatic reply text
 - command-triggered replies such as `*echo`, `*intro`, and `*cmd`
 
@@ -102,8 +103,9 @@ With `uv`:
 uv run meshsecretary --config /path/to/config.ini
 ```
 
-Each received text message is appended to the configured log file as one line
-with a timestamp, sender metadata, and the message body.
+Each non-command text message is inserted into the configured SQLite database
+with `sender_short`, `sender_full`, `text`, and `receive_time`. Messages that
+match a configured command are written to the configured log file instead.
 
 ## Ubuntu Service Package
 
@@ -151,5 +153,6 @@ For USB-connected ESP32 devices on Ubuntu, the packaged config already defaults
 to `transport = serial` with auto-discovery. If you prefer a fixed device path,
 set `serial_port` to something like `/dev/ttyUSB0` or `/dev/ttyACM0`.
 
-Logs are written to `/var/log/meshsecretary/messages.log` by default, and the
-service also logs to the system journal.
+Command logs are written to `/var/log/meshsecretary/messages.log` by default,
+non-command messages are stored in `/var/log/meshsecretary/messages.db`, and
+the service also logs to the system journal.

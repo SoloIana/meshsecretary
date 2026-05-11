@@ -13,6 +13,7 @@ class Settings:
     serial_port: str | None
     connect_timeout_seconds: int
     log_file: Path
+    message_db_file: Path
     reply_message: str
     command_prefix: str
     command_echo_reply: str
@@ -39,6 +40,11 @@ def load_settings(config_path: Path) -> Settings:
         fallback=30,
     )
     log_file_value = parser.get("secretary", "log_file", fallback="messages.log").strip()
+    message_db_file_value = parser.get(
+        "secretary",
+        "message_db_file",
+        fallback="messages.db",
+    ).strip()
     reply_message = parser.get(
         "secretary",
         "reply_message",
@@ -72,6 +78,8 @@ def load_settings(config_path: Path) -> Settings:
         raise ValueError("meshtastic.transport must be either 'tcp' or 'serial'")
     if not log_file_value:
         raise ValueError("secretary.log_file must not be empty")
+    if not message_db_file_value:
+        raise ValueError("secretary.message_db_file must not be empty")
     if not reply_message:
         raise ValueError("secretary.reply_message must not be empty")
     if not command_prefix:
@@ -100,6 +108,7 @@ def load_settings(config_path: Path) -> Settings:
         serial_port=serial_port_value or None,
         connect_timeout_seconds=connect_timeout_seconds,
         log_file=Path(log_file_value),
+        message_db_file=Path(message_db_file_value),
         reply_message=reply_message,
         command_prefix=command_prefix,
         command_echo_reply=command_echo_reply,
