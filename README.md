@@ -38,6 +38,7 @@ Edit [`config.ini`](/Users/iana/Development/meshsecretary/config.ini) to control
 - the serial device path for USB-connected radios, if you do not want auto-discovery
 - the message log filename
 - the automatic reply text
+- command-triggered replies such as `*echo`, `*intro`, and `*cmd`
 
 Example TCP config:
 
@@ -61,6 +62,9 @@ connect_timeout_seconds = 30
 
 If `transport = serial` and `serial_port` is blank, MeshSecretary asks the
 Meshtastic client library to auto-discover a single attached device.
+
+The sample config also includes a `[commands]` section where the command prefix
+and each predefined command reply are stored.
 
 ## Run
 

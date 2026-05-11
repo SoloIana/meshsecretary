@@ -22,6 +22,15 @@ log_file = logs/inbox.log
 reply_message = Roger that.
 poll_interval_seconds = 2.5
 log_level = debug
+
+[commands]
+prefix = *
+echo_reply = {message}
+intro_reply_with_name = Hello, {name}! Nice to meet you
+intro_reply_without_name = Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].
+list_reply = *echo <message>
+    *intro [name]
+    *cmd
 """.strip()
 
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -37,6 +46,17 @@ log_level = debug
         self.assertEqual(settings.connect_timeout_seconds, 45)
         self.assertEqual(settings.log_file, Path("logs/inbox.log"))
         self.assertEqual(settings.reply_message, "Roger that.")
+        self.assertEqual(settings.command_prefix, "*")
+        self.assertEqual(settings.command_echo_reply, "{message}")
+        self.assertEqual(settings.command_intro_reply_with_name, "Hello, {name}! Nice to meet you")
+        self.assertEqual(
+            settings.command_intro_reply_without_name,
+            "Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
+        )
+        self.assertEqual(
+            settings.command_list_reply,
+            "*echo <message>\n*intro [name]\n*cmd",
+        )
         self.assertEqual(settings.poll_interval_seconds, 2.5)
         self.assertEqual(settings.log_level, "DEBUG")
 

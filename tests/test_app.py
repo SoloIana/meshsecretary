@@ -20,6 +20,11 @@ class BuildInterfaceTests(unittest.TestCase):
             connect_timeout_seconds=30,
             log_file=Path("messages.log"),
             reply_message="Roger that.",
+            command_prefix="*",
+            command_echo_reply="{message}",
+            command_intro_reply_with_name="Hello, {name}! Nice to meet you",
+            command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
+            command_list_reply="*echo <message>\n*intro [name]\n*cmd",
             poll_interval_seconds=1.0,
             log_level="INFO",
         )
@@ -59,6 +64,11 @@ class BuildInterfaceTests(unittest.TestCase):
             connect_timeout_seconds=30,
             log_file=Path("messages.log"),
             reply_message="Roger that.",
+            command_prefix="*",
+            command_echo_reply="{message}",
+            command_intro_reply_with_name="Hello, {name}! Nice to meet you",
+            command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
+            command_list_reply="*echo <message>\n*intro [name]\n*cmd",
             poll_interval_seconds=1.0,
             log_level="INFO",
         )
@@ -92,6 +102,11 @@ class BuildInterfaceTests(unittest.TestCase):
             connect_timeout_seconds=30,
             log_file=Path("messages.log"),
             reply_message="Roger that.",
+            command_prefix="*",
+            command_echo_reply="{message}",
+            command_intro_reply_with_name="Hello, {name}! Nice to meet you",
+            command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
+            command_list_reply="*echo <message>\n*intro [name]\n*cmd",
             poll_interval_seconds=1.0,
             log_level="INFO",
         )
@@ -125,6 +140,11 @@ class OnTextMessageTests(unittest.TestCase):
                 connect_timeout_seconds=30,
                 log_file=Path(temp_dir) / "messages.log",
                 reply_message="{long_name}({short_name}) Got it. I'll pass it to my human.",
+                command_prefix="*",
+                command_echo_reply="{message}",
+                command_intro_reply_with_name="Hello, {name}! Nice to meet you",
+                command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
+                command_list_reply="*echo <message>\n*intro [name]\n*cmd",
                 poll_interval_seconds=1.0,
                 log_level="INFO",
             )
@@ -168,6 +188,11 @@ class OnTextMessageTests(unittest.TestCase):
                 connect_timeout_seconds=30,
                 log_file=Path(temp_dir) / "messages.log",
                 reply_message="{long_name}/{short_name}",
+                command_prefix="*",
+                command_echo_reply="{message}",
+                command_intro_reply_with_name="Hello, {name}! Nice to meet you",
+                command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
+                command_list_reply="*echo <message>\n*intro [name]\n*cmd",
                 poll_interval_seconds=1.0,
                 log_level="INFO",
             )
@@ -188,6 +213,154 @@ class OnTextMessageTests(unittest.TestCase):
                 "!sender/!sender",
                 destinationId="!sender",
                 channelIndex=1,
+            )
+
+    def test_echo_command_replies_immediately_with_message(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings = Settings(
+                transport="tcp",
+                host="meshtastic.local",
+                port=4403,
+                serial_port=None,
+                connect_timeout_seconds=30,
+                log_file=Path(temp_dir) / "messages.log",
+                reply_message="fallback",
+                command_prefix="*",
+                command_echo_reply="{message}",
+                command_intro_reply_with_name="Hello, {name}! Nice to meet you",
+                command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
+                command_list_reply="*echo <message>\n*intro [name]\n*cmd",
+                poll_interval_seconds=1.0,
+                log_level="INFO",
+            )
+            app = MeshSecretaryApp(settings)
+            interface = types.SimpleNamespace(sendText=Mock())
+            packet = {
+                "fromId": "!sender",
+                "from": 123,
+                "toId": "^all",
+                "to": 0xFFFFFFFF,
+                "channel": 2,
+                "decoded": {"text": "*echo hello mesh"},
+            }
+
+            app.on_text_message(packet, interface)
+
+            interface.sendText.assert_called_once_with(
+                "hello mesh",
+                destinationId="^all",
+                channelIndex=2,
+            )
+
+    def test_intro_command_uses_name_when_provided(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings = Settings(
+                transport="tcp",
+                host="meshtastic.local",
+                port=4403,
+                serial_port=None,
+                connect_timeout_seconds=30,
+                log_file=Path(temp_dir) / "messages.log",
+                reply_message="fallback",
+                command_prefix="*",
+                command_echo_reply="{message}",
+                command_intro_reply_with_name="Hello, {name}! Nice to meet you",
+                command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
+                command_list_reply="*echo <message>\n*intro [name]\n*cmd",
+                poll_interval_seconds=1.0,
+                log_level="INFO",
+            )
+            app = MeshSecretaryApp(settings)
+            interface = types.SimpleNamespace(sendText=Mock())
+            packet = {
+                "fromId": "!sender",
+                "from": 123,
+                "toId": "^all",
+                "to": 0xFFFFFFFF,
+                "channel": 2,
+                "decoded": {"text": "*intro Ada"},
+            }
+
+            app.on_text_message(packet, interface)
+
+            interface.sendText.assert_called_once_with(
+                "Hello, Ada! Nice to meet you",
+                destinationId="^all",
+                channelIndex=2,
+            )
+
+    def test_intro_command_prompts_for_name_when_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings = Settings(
+                transport="tcp",
+                host="meshtastic.local",
+                port=4403,
+                serial_port=None,
+                connect_timeout_seconds=30,
+                log_file=Path(temp_dir) / "messages.log",
+                reply_message="fallback",
+                command_prefix="*",
+                command_echo_reply="{message}",
+                command_intro_reply_with_name="Hello, {name}! Nice to meet you",
+                command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
+                command_list_reply="*echo <message>\n*intro [name]\n*cmd",
+                poll_interval_seconds=1.0,
+                log_level="INFO",
+            )
+            app = MeshSecretaryApp(settings)
+            interface = types.SimpleNamespace(sendText=Mock())
+            packet = {
+                "fromId": "!sender",
+                "from": 123,
+                "toId": "^all",
+                "to": 0xFFFFFFFF,
+                "channel": 2,
+                "decoded": {"text": "*intro"},
+            }
+
+            app.on_text_message(packet, interface)
+
+            interface.sendText.assert_called_once_with(
+                "Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
+                destinationId="^all",
+                channelIndex=2,
+            )
+
+    def test_cmd_command_lists_available_commands(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings = Settings(
+                transport="tcp",
+                host="meshtastic.local",
+                port=4403,
+                serial_port=None,
+                connect_timeout_seconds=30,
+                log_file=Path(temp_dir) / "messages.log",
+                reply_message="fallback",
+                command_prefix="*",
+                command_echo_reply="{message}",
+                command_intro_reply_with_name="Hello, {name}! Nice to meet you",
+                command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
+                command_list_reply="*echo <message>\n*intro [name]\n*cmd",
+                poll_interval_seconds=1.0,
+                log_level="INFO",
+            )
+            app = MeshSecretaryApp(settings)
+            interface = types.SimpleNamespace(sendText=Mock())
+            packet = {
+                "fromId": "!sender",
+                "from": 123,
+                "toId": "^all",
+                "to": 0xFFFFFFFF,
+                "channel": 2,
+                "decoded": {"text": "*cmd"},
+            }
+
+            app.on_text_message(packet, interface)
+
+            interface.sendText.assert_called_once_with(
+                "*echo <message>\n*intro [name]\n*cmd",
+                destinationId="^all",
+                channelIndex=2,
             )
 
 

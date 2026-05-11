@@ -14,6 +14,11 @@ class Settings:
     connect_timeout_seconds: int
     log_file: Path
     reply_message: str
+    command_prefix: str
+    command_echo_reply: str
+    command_intro_reply_with_name: str
+    command_intro_reply_without_name: str
+    command_list_reply: str
     poll_interval_seconds: float
     log_level: str
 
@@ -39,6 +44,23 @@ def load_settings(config_path: Path) -> Settings:
         "reply_message",
         fallback="{long_name}({short_name}) Got it. I'll pass it to my human.",
     ).strip()
+    command_prefix = parser.get("commands", "prefix", fallback="*").strip()
+    command_echo_reply = parser.get("commands", "echo_reply", fallback="{message}").strip()
+    command_intro_reply_with_name = parser.get(
+        "commands",
+        "intro_reply_with_name",
+        fallback="Hello, {name}! Nice to meet you",
+    ).strip()
+    command_intro_reply_without_name = parser.get(
+        "commands",
+        "intro_reply_without_name",
+        fallback="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
+    ).strip()
+    command_list_reply = parser.get(
+        "commands",
+        "list_reply",
+        fallback="*echo <message>\n*intro [name]",
+    ).strip()
     poll_interval_seconds = parser.getfloat(
         "secretary",
         "poll_interval_seconds",
@@ -52,6 +74,16 @@ def load_settings(config_path: Path) -> Settings:
         raise ValueError("secretary.log_file must not be empty")
     if not reply_message:
         raise ValueError("secretary.reply_message must not be empty")
+    if not command_prefix:
+        raise ValueError("commands.prefix must not be empty")
+    if not command_echo_reply:
+        raise ValueError("commands.echo_reply must not be empty")
+    if not command_intro_reply_with_name:
+        raise ValueError("commands.intro_reply_with_name must not be empty")
+    if not command_intro_reply_without_name:
+        raise ValueError("commands.intro_reply_without_name must not be empty")
+    if not command_list_reply:
+        raise ValueError("commands.list_reply must not be empty")
     if transport == "tcp" and not host:
         raise ValueError("meshtastic.host must not be empty for tcp transport")
     if port <= 0:
@@ -69,6 +101,11 @@ def load_settings(config_path: Path) -> Settings:
         connect_timeout_seconds=connect_timeout_seconds,
         log_file=Path(log_file_value),
         reply_message=reply_message,
+        command_prefix=command_prefix,
+        command_echo_reply=command_echo_reply,
+        command_intro_reply_with_name=command_intro_reply_with_name,
+        command_intro_reply_without_name=command_intro_reply_without_name,
+        command_list_reply=command_list_reply,
         poll_interval_seconds=poll_interval_seconds,
         log_level=log_level,
     )

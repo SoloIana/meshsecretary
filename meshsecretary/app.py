@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import signal
 import time
 from importlib import import_module
@@ -18,6 +19,8 @@ from meshsecretary.packets import (
 
 
 class MeshSecretaryApp:
+    _COMMAND_PATTERN = re.compile(r"^(?P<prefix>\S?)(?P<command>[A-Za-z]+)(?:\s+(?P<args>.*))?$")
+
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
         self._keep_running = True
@@ -92,11 +95,37 @@ class MeshSecretaryApp:
         logging.info("Logged received message to %s", log_path)
 
     def _format_reply_message(self, packet, interface) -> str:
+        command_reply = self._format_command_reply(packet)
+        if command_reply is not None:
+            return command_reply
+
         long_name, short_name = sender_names(packet, interface)
         return self.settings.reply_message.format(
             long_name=long_name,
             short_name=short_name,
         )
+
+    def _format_command_reply(self, packet) -> str | None:
+        message_text = extract_text(packet).strip()
+        if not message_text:
+            return None
+
+        match = self._COMMAND_PATTERN.match(message_text)
+        if match is None or match.group("prefix") != self.settings.command_prefix:
+            return None
+
+        command = match.group("command").lower()
+        args = (match.group("args") or "").strip()
+
+        if command == "echo":
+            return self.settings.command_echo_reply.format(message=args)
+        if command == "intro":
+            if args:
+                return self.settings.command_intro_reply_with_name.format(name=args)
+            return self.settings.command_intro_reply_without_name
+        if command == "cmd":
+            return self.settings.command_list_reply
+        return None
 
     def _build_interface(self):
         if self.settings.transport == "serial":
