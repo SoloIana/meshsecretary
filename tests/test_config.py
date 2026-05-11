@@ -33,6 +33,8 @@ list_reply = *echo <message>
     *intro [name]
     *cmd
     *read <password> <N>
+    *ls <password>
+    *cat <password> <filename> [N]
 read_password_hash = pbkdf2_sha256$200000$deadbeef$feedface
 """.strip()
 
@@ -59,7 +61,7 @@ read_password_hash = pbkdf2_sha256$200000$deadbeef$feedface
         )
         self.assertEqual(
             settings.command_list_reply,
-            "*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>",
+            "*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>\n*ls <password>\n*cat <password> <filename> [N]",
         )
         self.assertEqual(
             settings.command_read_password_hash,

@@ -107,11 +107,15 @@ Each non-command text message is inserted into the configured SQLite database
 with `sender_short`, `sender_full`, `text`, and `receive_time`. Messages that
 match a configured command are written to the configured log file instead.
 
-The `*read <password> <N>` command only works in a direct personal message.
-When the password matches, MeshSecretary reads saved SQLite messages from
+The `*read <password> <N>`, `*ls <password>`, and
+`*cat <password> <filename> [N]` commands only work in a direct personal
+message. When the password matches, `*read` reads saved SQLite messages from
 newest to oldest, skips the newest `N` rows, and returns as many of the
-remaining rows as fit in one Meshtastic text packet. In public channels it
-ignores `*read`, logs the command, and does not save it to SQLite.
+remaining rows as fit in one Meshtastic text packet. `*ls` returns the
+newline-separated list of non-hidden files in `/var/lib/meshsecretary`.
+`*cat` returns file contents starting at line `N` (default `1`) and stops at
+the Meshtastic payload limit. In public channels MeshSecretary ignores these
+commands, logs them, and does not save them to SQLite.
 
 ## Ubuntu Service Package
 

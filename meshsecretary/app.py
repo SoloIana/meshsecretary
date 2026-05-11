@@ -26,6 +26,7 @@ from meshsecretary.security import verify_read_password
 
 _NO_COMMAND_REPLY = object()
 _MESHTASTIC_TEXT_PAYLOAD_LIMIT = 233
+_COMMAND_FILES_DIR = Path("/var/lib/meshsecretary")
 
 
 class MeshSecretaryApp:
@@ -173,6 +174,10 @@ class MeshSecretaryApp:
             return self.settings.command_list_reply
         if command == "read":
             return self._format_read_command_reply(packet, args)
+        if command == "ls":
+            return self._format_ls_command_reply(packet, args)
+        if command == "cat":
+            return self._format_cat_command_reply(packet, args)
         return None
 
     def _is_command_message(self, message_text: str) -> bool:
@@ -201,6 +206,111 @@ class MeshSecretaryApp:
             return "Access denied."
 
         return self._read_saved_messages(skip_count)
+
+    def _format_ls_command_reply(self, packet, args: str):
+        if not self._is_direct_message(packet):
+            logging.info("Ignoring ls command received outside a direct message")
+            return _NO_COMMAND_REPLY
+
+        password = args.strip()
+        if not password:
+            return f"Usage: {self.settings.command_prefix}ls <password>"
+
+        access_error = self._verify_command_password(password)
+        if access_error is not None:
+            return access_error
+
+        files = self._list_command_files()
+        if not files:
+            return "No files."
+        return self._fit_lines_to_payload(files, empty_message="No files.")
+
+    def _format_cat_command_reply(self, packet, args: str):
+        if not self._is_direct_message(packet):
+            logging.info("Ignoring cat command received outside a direct message")
+            return _NO_COMMAND_REPLY
+
+        parts = args.split()
+        if len(parts) not in {2, 3}:
+            return f"Usage: {self.settings.command_prefix}cat <password> <filename> [N]"
+
+        password, filename = parts[0], parts[1]
+        start_line = 1
+        if len(parts) == 3:
+            try:
+                start_line = int(parts[2])
+            except ValueError:
+                return f"Usage: {self.settings.command_prefix}cat <password> <filename> [N]"
+            if start_line < 1:
+                return f"Usage: {self.settings.command_prefix}cat <password> <filename> [N]"
+
+        access_error = self._verify_command_password(password)
+        if access_error is not None:
+            return access_error
+
+        file_path = self._resolve_command_file(filename)
+        if file_path is None or not file_path.is_file():
+            return "File not found."
+
+        return self._read_command_file(file_path, start_line)
+
+    def _verify_command_password(self, password: str) -> str | None:
+        if not self.settings.command_read_password_hash:
+            return "Read access is not configured."
+        if not verify_read_password(password, self.settings.command_read_password_hash):
+            return "Access denied."
+        return None
+
+    def _list_command_files(self) -> list[str]:
+        if not _COMMAND_FILES_DIR.exists():
+            return []
+
+        return sorted(
+            child.name
+            for child in _COMMAND_FILES_DIR.iterdir()
+            if child.is_file() and not child.name.startswith(".")
+        )
+
+    def _resolve_command_file(self, filename: str) -> Path | None:
+        if (
+            not filename
+            or filename.startswith(".")
+            or Path(filename).name != filename
+        ):
+            return None
+        return _COMMAND_FILES_DIR / filename
+
+    def _read_command_file(self, file_path: Path, start_line: int) -> str:
+        lines = file_path.read_text(encoding="utf-8").splitlines()
+        if not lines:
+            return "File is empty."
+
+        start_index = start_line - 1
+        if start_index >= len(lines):
+            return "No more lines."
+        return self._fit_lines_to_payload(
+            lines[start_index:],
+            empty_message="File is empty.",
+        )
+
+    def _fit_lines_to_payload(self, lines: list[str], empty_message: str) -> str:
+        reply_lines: list[str] = []
+        for line in lines:
+            candidate = line if not reply_lines else "\n".join([*reply_lines, line])
+            if len(candidate.encode("utf-8")) <= _MESHTASTIC_TEXT_PAYLOAD_LIMIT:
+                reply_lines.append(line)
+                continue
+
+            if not reply_lines:
+                reply_lines.append(
+                    self._truncate_utf8(
+                        line,
+                        _MESHTASTIC_TEXT_PAYLOAD_LIMIT,
+                    )
+                )
+            break
+
+        return "\n".join(reply_lines) if reply_lines else empty_message
 
     def _read_saved_messages(self, skip_count: int) -> str:
         db_path = Path(self.settings.message_db_file)

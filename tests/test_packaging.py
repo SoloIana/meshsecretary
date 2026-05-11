@@ -72,6 +72,8 @@ class UbuntuPackagingTests(unittest.TestCase):
         config_text = config_path.read_text(encoding="utf-8")
 
         self.assertIn("*read <password> <N>", config_text)
+        self.assertIn("*ls <password>", config_text)
+        self.assertIn("*cat <password> <filename> [N]", config_text)
         self.assertIn("read_password_hash =", config_text)
 
     def test_deb_builder_uses_requested_architecture_in_filename_and_metadata(self) -> None:

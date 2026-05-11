@@ -66,7 +66,7 @@ def load_settings(config_path: Path) -> Settings:
     command_list_reply = parser.get(
         "commands",
         "list_reply",
-        fallback="*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>",
+        fallback="*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>\n*ls <password>\n*cat <password> <filename> [N]",
     ).strip()
     command_read_password_hash = parser.get(
         "commands",
