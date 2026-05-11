@@ -37,6 +37,7 @@ class MeshSecretaryApp:
         self._keep_running = True
         self._interface = None
         self._local_node_num: int | None = None
+        self._command_password_sessions: dict[str, float] = {}
 
     def run(self) -> None:
         from pubsub import pub
@@ -188,22 +189,24 @@ class MeshSecretaryApp:
             logging.info("Ignoring read command received outside a direct message")
             return _NO_COMMAND_REPLY
 
-        parts = args.split(maxsplit=1)
-        if len(parts) != 2:
-            return f"Usage: {self.settings.command_prefix}read <password> <N>"
-
-        password, raw_skip_count = parts
+        parts = args.split()
+        if len(parts) == 1 and self._has_recent_command_auth(packet):
+            password = None
+            raw_skip_count = parts[0]
+        elif len(parts) == 2:
+            password, raw_skip_count = parts
+        else:
+            return f"Usage: {self.settings.command_prefix}read [password] <N>"
         try:
             skip_count = int(raw_skip_count)
         except ValueError:
-            return f"Usage: {self.settings.command_prefix}read <password> <N>"
+            return f"Usage: {self.settings.command_prefix}read [password] <N>"
 
         if skip_count < 0:
-            return f"Usage: {self.settings.command_prefix}read <password> <N>"
-        if not self.settings.command_read_password_hash:
-            return "Read access is not configured."
-        if not verify_read_password(password, self.settings.command_read_password_hash):
-            return "Access denied."
+            return f"Usage: {self.settings.command_prefix}read [password] <N>"
+        access_error = self._verify_command_password(packet, password)
+        if access_error is not None:
+            return access_error
 
         return self._read_saved_messages(skip_count)
 
@@ -214,7 +217,7 @@ class MeshSecretaryApp:
         return "\n".join(
             line
             for line in self.settings.command_list_reply.splitlines()
-            if "<password>" not in line
+            if not self._is_sensitive_command_list_line(line)
         )
 
     def _format_ls_command_reply(self, packet, args: str):
@@ -223,11 +226,14 @@ class MeshSecretaryApp:
             return _NO_COMMAND_REPLY
 
         parts = args.split()
-        if len(parts) != 1:
-            return f"Usage: {self.settings.command_prefix}ls <password>"
-        password = parts[0]
+        if not parts and self._has_recent_command_auth(packet):
+            password = None
+        elif len(parts) == 1:
+            password = parts[0]
+        else:
+            return f"Usage: {self.settings.command_prefix}ls [password]"
 
-        access_error = self._verify_command_password(password)
+        access_error = self._verify_command_password(packet, password)
         if access_error is not None:
             return access_error
 
@@ -242,20 +248,29 @@ class MeshSecretaryApp:
             return _NO_COMMAND_REPLY
 
         parts = args.split()
-        if len(parts) not in {2, 3}:
-            return f"Usage: {self.settings.command_prefix}cat <password> <filename> [N]"
+        recent_auth = self._has_recent_command_auth(packet)
+        if len(parts) == 1 and recent_auth:
+            password = None
+            filename = parts[0]
+            start_line = 1
+        elif len(parts) == 2 and recent_auth and self._looks_like_line_number(parts[1]):
+            password = None
+            filename = parts[0]
+            start_line = int(parts[1])
+        elif len(parts) in {2, 3}:
+            password, filename = parts[0], parts[1]
+            start_line = 1
+            if len(parts) == 3:
+                try:
+                    start_line = int(parts[2])
+                except ValueError:
+                    return f"Usage: {self.settings.command_prefix}cat [password] <filename> [N]"
+        else:
+            return f"Usage: {self.settings.command_prefix}cat [password] <filename> [N]"
+        if start_line < 1:
+            return f"Usage: {self.settings.command_prefix}cat [password] <filename> [N]"
 
-        password, filename = parts[0], parts[1]
-        start_line = 1
-        if len(parts) == 3:
-            try:
-                start_line = int(parts[2])
-            except ValueError:
-                return f"Usage: {self.settings.command_prefix}cat <password> <filename> [N]"
-            if start_line < 1:
-                return f"Usage: {self.settings.command_prefix}cat <password> <filename> [N]"
-
-        access_error = self._verify_command_password(password)
+        access_error = self._verify_command_password(packet, password)
         if access_error is not None:
             return access_error
 
@@ -265,11 +280,16 @@ class MeshSecretaryApp:
 
         return self._read_command_file(file_path, start_line)
 
-    def _verify_command_password(self, password: str) -> str | None:
+    def _verify_command_password(self, packet, password: str | None) -> str | None:
         if not self.settings.command_read_password_hash:
             return "Read access is not configured."
+        if password is None:
+            if self._has_recent_command_auth(packet):
+                return None
+            return "Access denied."
         if not verify_read_password(password, self.settings.command_read_password_hash):
             return "Access denied."
+        self._remember_command_auth(packet)
         return None
 
     def _list_command_files(self) -> list[str]:
@@ -392,6 +412,53 @@ class MeshSecretaryApp:
                 break
             truncated = candidate
         return truncated + ellipsis
+
+    def _looks_like_line_number(self, value: str) -> bool:
+        try:
+            return int(value) >= 1
+        except ValueError:
+            return False
+
+    def _is_sensitive_command_list_line(self, line: str) -> bool:
+        stripped_line = line.strip()
+        return any(
+            stripped_line.startswith(f"{self.settings.command_prefix}{command}")
+            for command in ("read", "ls", "cat")
+        )
+
+    def _remember_command_auth(self, packet) -> None:
+        session_key = self._command_session_key(packet)
+        if session_key is None:
+            return
+        self._command_password_sessions[session_key] = time.monotonic()
+
+    def _has_recent_command_auth(self, packet) -> bool:
+        session_key = self._command_session_key(packet)
+        if session_key is None:
+            return False
+
+        authenticated_at = self._command_password_sessions.get(session_key)
+        if authenticated_at is None:
+            return False
+
+        session_seconds = self.settings.command_password_session_seconds
+        if session_seconds == 0:
+            self._command_password_sessions.pop(session_key, None)
+            return False
+        if time.monotonic() - authenticated_at > session_seconds:
+            self._command_password_sessions.pop(session_key, None)
+            return False
+        return True
+
+    def _command_session_key(self, packet) -> str | None:
+        sender_id = packet.get("fromId")
+        if sender_id:
+            return str(sender_id)
+
+        sender_num = packet.get("from")
+        if sender_num is None:
+            return None
+        return str(sender_num)
 
     def _is_direct_message(self, packet) -> bool:
         return packet.get("toId") != BROADCAST_ADDR and packet.get("to") != BROADCAST_NUM

@@ -32,10 +32,11 @@ intro_reply_without_name = Hello! I'm meshsecretary, what is your name? Please r
 list_reply = *echo <message>
     *intro [name]
     *cmd
-    *read <password> <N>
-    *ls <password>
-    *cat <password> <filename> [N]
+    *read [password] <N>
+    *ls [password]
+    *cat [password] <filename> [N]
 read_password_hash = pbkdf2_sha256$200000$deadbeef$feedface
+password_session_seconds = 900
 """.strip()
 
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -61,12 +62,13 @@ read_password_hash = pbkdf2_sha256$200000$deadbeef$feedface
         )
         self.assertEqual(
             settings.command_list_reply,
-            "*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>\n*ls <password>\n*cat <password> <filename> [N]",
+            "*echo <message>\n*intro [name]\n*cmd\n*read [password] <N>\n*ls [password]\n*cat [password] <filename> [N]",
         )
         self.assertEqual(
             settings.command_read_password_hash,
             "pbkdf2_sha256$200000$deadbeef$feedface",
         )
+        self.assertEqual(settings.command_password_session_seconds, 900)
         self.assertEqual(settings.poll_interval_seconds, 2.5)
         self.assertEqual(settings.log_level, "DEBUG")
 
@@ -90,6 +92,7 @@ reply_message = Roger that.
         self.assertIsNone(settings.serial_port)
         self.assertEqual(settings.message_db_file, Path("messages.db"))
         self.assertEqual(settings.command_read_password_hash, "")
+        self.assertEqual(settings.command_password_session_seconds, 1200)
 
     def test_reply_message_keeps_python_format_placeholders(self) -> None:
         config_text = """
@@ -167,6 +170,26 @@ reply_message = Roger that.
             config_path.write_text(config_text, encoding="utf-8")
 
             with self.assertRaisesRegex(ValueError, "meshtastic.host"):
+                load_settings(config_path)
+
+    def test_rejects_negative_password_session_seconds(self) -> None:
+        config_text = """
+[meshtastic]
+host = meshtastic.local
+
+[secretary]
+log_file = messages.log
+reply_message = Roger that.
+
+[commands]
+password_session_seconds = -1
+""".strip()
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_path = Path(temp_dir) / "config.ini"
+            config_path.write_text(config_text, encoding="utf-8")
+
+            with self.assertRaisesRegex(ValueError, "commands.password_session_seconds"):
                 load_settings(config_path)
 
 

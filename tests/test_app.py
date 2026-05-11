@@ -16,9 +16,9 @@ DEFAULT_COMMAND_LIST = (
     "*echo <message>\n"
     "*intro [name]\n"
     "*cmd\n"
-    "*read <password> <N>\n"
-    "*ls <password>\n"
-    "*cat <password> <filename> [N]"
+    "*read [password] <N>\n"
+    "*ls [password]\n"
+    "*cat [password] <filename> [N]"
 )
 
 
@@ -523,9 +523,244 @@ class OnTextMessageTests(unittest.TestCase):
             app.on_text_message(packet, interface)
 
             interface.sendText.assert_called_once_with(
-                "Usage: *ls <password>",
+                "Usage: *ls [password]",
                 destinationId="!sender",
                 channelIndex=1,
+            )
+
+    def test_commands_can_reuse_recent_password_in_same_direct_message_chat(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings = Settings(
+                transport="tcp",
+                host="meshtastic.local",
+                port=4403,
+                serial_port=None,
+                connect_timeout_seconds=30,
+                log_file=Path(temp_dir) / "messages.log",
+                message_db_file=Path(temp_dir) / "messages.db",
+                reply_message="fallback",
+                command_prefix="*",
+                command_echo_reply="{message}",
+                command_intro_reply_with_name="Hello, {name}! Nice to meet you",
+                command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
+                command_list_reply=DEFAULT_COMMAND_LIST,
+                command_read_password_hash=hash_read_password("secret-pass"),
+                command_password_session_seconds=1200,
+                poll_interval_seconds=1.0,
+                log_level="INFO",
+            )
+            command_dir = Path(temp_dir) / "command-files"
+            command_dir.mkdir()
+            (command_dir / "notes.txt").write_text("line 1\nline 2\n", encoding="utf-8")
+            with closing(sqlite3.connect(settings.message_db_file)) as connection:
+                connection.execute(
+                    """
+                    CREATE TABLE messages (
+                        sender_short TEXT NOT NULL,
+                        sender_full TEXT NOT NULL,
+                        text TEXT NOT NULL,
+                        receive_time TEXT NOT NULL
+                    )
+                    """
+                )
+                connection.execute(
+                    """
+                    INSERT INTO messages (
+                        sender_short,
+                        sender_full,
+                        text,
+                        receive_time
+                    ) VALUES (?, ?, ?, ?)
+                    """,
+                    ("ada", "Ada Lovelace", "hello", "2026-05-11T10:00:00+00:00"),
+                )
+                connection.commit()
+
+            app = MeshSecretaryApp(settings)
+            interface = types.SimpleNamespace(sendText=Mock())
+            ls_packet = {
+                "fromId": "!sender",
+                "from": 123,
+                "toId": "!secretary",
+                "to": 456,
+                "channelIndex": 1,
+                "decoded": {"text": "*ls secret-pass"},
+            }
+            cat_packet = {
+                "fromId": "!sender",
+                "from": 123,
+                "toId": "!secretary",
+                "to": 456,
+                "channelIndex": 1,
+                "decoded": {"text": "*cat notes.txt 2"},
+            }
+            read_packet = {
+                "fromId": "!sender",
+                "from": 123,
+                "toId": "!secretary",
+                "to": 456,
+                "channelIndex": 1,
+                "decoded": {"text": "*read 0"},
+            }
+
+            with patch("meshsecretary.app._COMMAND_FILES_DIR", command_dir):
+                with patch(
+                    "meshsecretary.app.time.monotonic",
+                    side_effect=[100.0, 200.0, 200.0, 300.0, 300.0],
+                ):
+                    app.on_text_message(ls_packet, interface)
+                    app.on_text_message(cat_packet, interface)
+                    app.on_text_message(read_packet, interface)
+
+            self.assertEqual(
+                interface.sendText.call_args_list,
+                [
+                    unittest.mock.call(
+                        "notes.txt",
+                        destinationId="!sender",
+                        channelIndex=1,
+                    ),
+                    unittest.mock.call(
+                        "line 2",
+                        destinationId="!sender",
+                        channelIndex=1,
+                    ),
+                    unittest.mock.call(
+                        "2026-05-11 10:00Z ada: hello",
+                        destinationId="!sender",
+                        channelIndex=1,
+                    ),
+                ],
+            )
+
+    def test_recent_password_expires_using_configured_timeout(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings = Settings(
+                transport="tcp",
+                host="meshtastic.local",
+                port=4403,
+                serial_port=None,
+                connect_timeout_seconds=30,
+                log_file=Path(temp_dir) / "messages.log",
+                message_db_file=Path(temp_dir) / "messages.db",
+                reply_message="fallback",
+                command_prefix="*",
+                command_echo_reply="{message}",
+                command_intro_reply_with_name="Hello, {name}! Nice to meet you",
+                command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
+                command_list_reply=DEFAULT_COMMAND_LIST,
+                command_read_password_hash=hash_read_password("secret-pass"),
+                command_password_session_seconds=60,
+                poll_interval_seconds=1.0,
+                log_level="INFO",
+            )
+            command_dir = Path(temp_dir) / "command-files"
+            command_dir.mkdir()
+            (command_dir / "alpha.txt").write_text("alpha\n", encoding="utf-8")
+
+            app = MeshSecretaryApp(settings)
+            interface = types.SimpleNamespace(sendText=Mock())
+            first_packet = {
+                "fromId": "!sender",
+                "from": 123,
+                "toId": "!secretary",
+                "to": 456,
+                "channelIndex": 1,
+                "decoded": {"text": "*ls secret-pass"},
+            }
+            expired_packet = {
+                "fromId": "!sender",
+                "from": 123,
+                "toId": "!secretary",
+                "to": 456,
+                "channelIndex": 1,
+                "decoded": {"text": "*ls"},
+            }
+
+            with patch("meshsecretary.app._COMMAND_FILES_DIR", command_dir):
+                with patch("meshsecretary.app.time.monotonic", side_effect=[100.0, 161.0]):
+                    app.on_text_message(first_packet, interface)
+                    app.on_text_message(expired_packet, interface)
+
+            self.assertEqual(
+                interface.sendText.call_args_list,
+                [
+                    unittest.mock.call(
+                        "alpha.txt",
+                        destinationId="!sender",
+                        channelIndex=1,
+                    ),
+                    unittest.mock.call(
+                        "Usage: *ls [password]",
+                        destinationId="!sender",
+                        channelIndex=1,
+                    ),
+                ],
+            )
+
+    def test_recent_password_does_not_apply_to_other_direct_message_chat(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings = Settings(
+                transport="tcp",
+                host="meshtastic.local",
+                port=4403,
+                serial_port=None,
+                connect_timeout_seconds=30,
+                log_file=Path(temp_dir) / "messages.log",
+                message_db_file=Path(temp_dir) / "messages.db",
+                reply_message="fallback",
+                command_prefix="*",
+                command_echo_reply="{message}",
+                command_intro_reply_with_name="Hello, {name}! Nice to meet you",
+                command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
+                command_list_reply=DEFAULT_COMMAND_LIST,
+                command_read_password_hash=hash_read_password("secret-pass"),
+                command_password_session_seconds=1200,
+                poll_interval_seconds=1.0,
+                log_level="INFO",
+            )
+            command_dir = Path(temp_dir) / "command-files"
+            command_dir.mkdir()
+            (command_dir / "alpha.txt").write_text("alpha\n", encoding="utf-8")
+
+            app = MeshSecretaryApp(settings)
+            interface = types.SimpleNamespace(sendText=Mock())
+            first_packet = {
+                "fromId": "!sender-one",
+                "from": 123,
+                "toId": "!secretary",
+                "to": 456,
+                "channelIndex": 1,
+                "decoded": {"text": "*ls secret-pass"},
+            }
+            other_sender_packet = {
+                "fromId": "!sender-two",
+                "from": 124,
+                "toId": "!secretary",
+                "to": 456,
+                "channelIndex": 1,
+                "decoded": {"text": "*ls"},
+            }
+
+            with patch("meshsecretary.app._COMMAND_FILES_DIR", command_dir):
+                with patch("meshsecretary.app.time.monotonic", side_effect=[100.0, 200.0]):
+                    app.on_text_message(first_packet, interface)
+                    app.on_text_message(other_sender_packet, interface)
+
+            self.assertEqual(
+                interface.sendText.call_args_list,
+                [
+                    unittest.mock.call(
+                        "alpha.txt",
+                        destinationId="!sender-one",
+                        channelIndex=1,
+                    ),
+                    unittest.mock.call(
+                        "Usage: *ls [password]",
+                        destinationId="!sender-two",
+                        channelIndex=1,
+                    ),
+                ],
             )
 
     def test_cat_command_returns_file_contents_from_requested_line(self) -> None:

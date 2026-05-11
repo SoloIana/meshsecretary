@@ -29,6 +29,7 @@ class Settings:
     command_read_password_hash: str
     poll_interval_seconds: float
     log_level: str
+    command_password_session_seconds: int = 1200
 
 
 def load_settings(config_path: Path) -> Settings:
@@ -72,13 +73,18 @@ def load_settings(config_path: Path) -> Settings:
     command_list_reply = parser.get(
         "commands",
         "list_reply",
-        fallback="*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>\n*ls <password>\n*cat <password> <filename> [N]",
+        fallback="*echo <message>\n*intro [name]\n*cmd\n*read [password] <N>\n*ls [password]\n*cat [password] <filename> [N]",
     ).strip()
     command_read_password_hash = parser.get(
         "commands",
         "read_password_hash",
         fallback="",
     ).strip()
+    command_password_session_seconds = parser.getint(
+        "commands",
+        "password_session_seconds",
+        fallback=1200,
+    )
     poll_interval_seconds = parser.getfloat(
         "secretary",
         "poll_interval_seconds",
@@ -102,6 +108,8 @@ def load_settings(config_path: Path) -> Settings:
         raise ValueError("commands.intro_reply_without_name must not be empty")
     if not command_list_reply:
         raise ValueError("commands.list_reply must not be empty")
+    if command_password_session_seconds < 0:
+        raise ValueError("commands.password_session_seconds must be zero or positive")
     if transport is Transport.TCP and not host:
         raise ValueError("meshtastic.host must not be empty for tcp transport")
     if port <= 0:
@@ -126,6 +134,7 @@ def load_settings(config_path: Path) -> Settings:
         command_intro_reply_without_name=command_intro_reply_without_name,
         command_list_reply=command_list_reply,
         command_read_password_hash=command_read_password_hash,
+        command_password_session_seconds=command_password_session_seconds,
         poll_interval_seconds=poll_interval_seconds,
         log_level=log_level,
     )
