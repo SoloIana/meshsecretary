@@ -32,6 +32,8 @@ intro_reply_without_name = Hello! I'm meshsecretary, what is your name? Please r
 list_reply = *echo <message>
     *intro [name]
     *cmd
+    *read <password> <N>
+read_password_hash = pbkdf2_sha256$200000$deadbeef$feedface
 """.strip()
 
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -57,7 +59,11 @@ list_reply = *echo <message>
         )
         self.assertEqual(
             settings.command_list_reply,
-            "*echo <message>\n*intro [name]\n*cmd",
+            "*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>",
+        )
+        self.assertEqual(
+            settings.command_read_password_hash,
+            "pbkdf2_sha256$200000$deadbeef$feedface",
         )
         self.assertEqual(settings.poll_interval_seconds, 2.5)
         self.assertEqual(settings.log_level, "DEBUG")
@@ -81,6 +87,7 @@ reply_message = Roger that.
         self.assertEqual(settings.transport, "tcp")
         self.assertIsNone(settings.serial_port)
         self.assertEqual(settings.message_db_file, Path("messages.db"))
+        self.assertEqual(settings.command_read_password_hash, "")
 
     def test_reply_message_keeps_python_format_placeholders(self) -> None:
         config_text = """

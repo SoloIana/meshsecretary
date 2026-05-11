@@ -20,6 +20,7 @@ class Settings:
     command_intro_reply_with_name: str
     command_intro_reply_without_name: str
     command_list_reply: str
+    command_read_password_hash: str
     poll_interval_seconds: float
     log_level: str
 
@@ -65,7 +66,12 @@ def load_settings(config_path: Path) -> Settings:
     command_list_reply = parser.get(
         "commands",
         "list_reply",
-        fallback="*echo <message>\n*intro [name]",
+        fallback="*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>",
+    ).strip()
+    command_read_password_hash = parser.get(
+        "commands",
+        "read_password_hash",
+        fallback="",
     ).strip()
     poll_interval_seconds = parser.getfloat(
         "secretary",
@@ -115,6 +121,7 @@ def load_settings(config_path: Path) -> Settings:
         command_intro_reply_with_name=command_intro_reply_with_name,
         command_intro_reply_without_name=command_intro_reply_without_name,
         command_list_reply=command_list_reply,
+        command_read_password_hash=command_read_password_hash,
         poll_interval_seconds=poll_interval_seconds,
         log_level=log_level,
     )

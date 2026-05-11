@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import closing
 import logging
 import re
 import signal
@@ -11,6 +12,8 @@ from pathlib import Path
 
 from meshsecretary.config import Settings
 from meshsecretary.packets import (
+    BROADCAST_ADDR,
+    BROADCAST_NUM,
     extract_text,
     format_log_line,
     packet_from_local_node,
@@ -18,6 +21,11 @@ from meshsecretary.packets import (
     reply_destination,
     sender_names,
 )
+from meshsecretary.security import verify_read_password
+
+
+_NO_COMMAND_REPLY = object()
+_MESHTASTIC_TEXT_PAYLOAD_LIMIT = 233
 
 
 class MeshSecretaryApp:
@@ -81,6 +89,9 @@ class MeshSecretaryApp:
             logging.exception("Failed to render auto-reply template for %s", destination)
             return
 
+        if reply_text is _NO_COMMAND_REPLY:
+            return
+
         channel_index = reply_channel(packet)
         try:
             interface.sendText(
@@ -106,7 +117,7 @@ class MeshSecretaryApp:
         sender_full, sender_short = sender_names(packet, interface)
         receive_time = datetime.now(timezone.utc).isoformat()
 
-        with sqlite3.connect(db_path) as connection:
+        with closing(sqlite3.connect(db_path)) as connection:
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS messages (
@@ -127,11 +138,12 @@ class MeshSecretaryApp:
                 ) VALUES (?, ?, ?, ?)
                 """,
                 (sender_short, sender_full, message_text, receive_time),
-            )
+                )
 
+            connection.commit()
         logging.info("Saved received message to %s", db_path)
 
-    def _format_reply_message(self, packet, interface) -> str:
+    def _format_reply_message(self, packet, interface):
         command_reply = self._format_command_reply(packet)
         if command_reply is not None:
             return command_reply
@@ -142,7 +154,7 @@ class MeshSecretaryApp:
             short_name=short_name,
         )
 
-    def _format_command_reply(self, packet) -> str | None:
+    def _format_command_reply(self, packet):
         message_text = extract_text(packet).strip()
         match = self._match_command(message_text)
         if match is None:
@@ -159,10 +171,109 @@ class MeshSecretaryApp:
             return self.settings.command_intro_reply_without_name
         if command == "cmd":
             return self.settings.command_list_reply
+        if command == "read":
+            return self._format_read_command_reply(packet, args)
         return None
 
     def _is_command_message(self, message_text: str) -> bool:
         return self._match_command(message_text.strip()) is not None
+
+    def _format_read_command_reply(self, packet, args: str):
+        if not self._is_direct_message(packet):
+            logging.info("Ignoring read command received outside a direct message")
+            return _NO_COMMAND_REPLY
+
+        parts = args.split(maxsplit=1)
+        if len(parts) != 2:
+            return f"Usage: {self.settings.command_prefix}read <password> <N>"
+
+        password, raw_skip_count = parts
+        try:
+            skip_count = int(raw_skip_count)
+        except ValueError:
+            return f"Usage: {self.settings.command_prefix}read <password> <N>"
+
+        if skip_count < 0:
+            return f"Usage: {self.settings.command_prefix}read <password> <N>"
+        if not self.settings.command_read_password_hash:
+            return "Read access is not configured."
+        if not verify_read_password(password, self.settings.command_read_password_hash):
+            return "Access denied."
+
+        return self._read_saved_messages(skip_count)
+
+    def _read_saved_messages(self, skip_count: int) -> str:
+        db_path = Path(self.settings.message_db_file)
+        if not db_path.exists():
+            return "No saved messages."
+
+        with closing(sqlite3.connect(db_path)) as connection:
+            rows = connection.execute(
+                """
+                SELECT sender_short, sender_full, text, receive_time
+                FROM messages
+                ORDER BY receive_time DESC
+                LIMIT -1 OFFSET ?
+                """,
+                (skip_count,),
+            ).fetchall()
+
+        if not rows:
+            return "No saved messages."
+
+        reply_lines: list[str] = []
+        for row in rows:
+            line = self._format_saved_message_line(*row)
+            candidate = line if not reply_lines else "\n".join([*reply_lines, line])
+            if len(candidate.encode("utf-8")) <= _MESHTASTIC_TEXT_PAYLOAD_LIMIT:
+                reply_lines.append(line)
+                continue
+
+            if not reply_lines:
+                reply_lines.append(
+                    self._truncate_utf8(
+                        line,
+                        _MESHTASTIC_TEXT_PAYLOAD_LIMIT,
+                    )
+                )
+            break
+
+        return "\n".join(reply_lines) if reply_lines else "No saved messages."
+
+    def _format_saved_message_line(
+        self,
+        sender_short: str,
+        sender_full: str,
+        text: str,
+        receive_time: str,
+    ) -> str:
+        timestamp = receive_time
+        try:
+            parsed_time = datetime.fromisoformat(receive_time)
+            timestamp = parsed_time.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%MZ")
+        except ValueError:
+            pass
+
+        display_name = sender_short or sender_full or "unknown"
+        single_line_text = " ".join(text.split())
+        return f"{timestamp} {display_name}: {single_line_text}"
+
+    def _truncate_utf8(self, text: str, limit: int) -> str:
+        if len(text.encode("utf-8")) <= limit:
+            return text
+
+        ellipsis = "..."
+        available = limit - len(ellipsis.encode("utf-8"))
+        truncated = ""
+        for character in text:
+            candidate = truncated + character
+            if len(candidate.encode("utf-8")) > available:
+                break
+            truncated = candidate
+        return truncated + ellipsis
+
+    def _is_direct_message(self, packet) -> bool:
+        return packet.get("toId") != BROADCAST_ADDR and packet.get("to") != BROADCAST_NUM
 
     def _match_command(self, message_text: str):
         if not message_text:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import closing
 import tempfile
 import types
 import unittest
@@ -9,6 +10,7 @@ from unittest.mock import Mock, patch
 
 from meshsecretary.app import MeshSecretaryApp
 from meshsecretary.config import Settings
+from meshsecretary.security import hash_read_password
 
 
 class BuildInterfaceTests(unittest.TestCase):
@@ -26,7 +28,8 @@ class BuildInterfaceTests(unittest.TestCase):
             command_echo_reply="{message}",
             command_intro_reply_with_name="Hello, {name}! Nice to meet you",
             command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
-            command_list_reply="*echo <message>\n*intro [name]\n*cmd",
+            command_list_reply="*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>",
+            command_read_password_hash="",
             poll_interval_seconds=1.0,
             log_level="INFO",
         )
@@ -71,7 +74,8 @@ class BuildInterfaceTests(unittest.TestCase):
             command_echo_reply="{message}",
             command_intro_reply_with_name="Hello, {name}! Nice to meet you",
             command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
-            command_list_reply="*echo <message>\n*intro [name]\n*cmd",
+            command_list_reply="*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>",
+            command_read_password_hash="",
             poll_interval_seconds=1.0,
             log_level="INFO",
         )
@@ -110,7 +114,8 @@ class BuildInterfaceTests(unittest.TestCase):
             command_echo_reply="{message}",
             command_intro_reply_with_name="Hello, {name}! Nice to meet you",
             command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
-            command_list_reply="*echo <message>\n*intro [name]\n*cmd",
+            command_list_reply="*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>",
+            command_read_password_hash="",
             poll_interval_seconds=1.0,
             log_level="INFO",
         )
@@ -149,7 +154,8 @@ class OnTextMessageTests(unittest.TestCase):
                 command_echo_reply="{message}",
                 command_intro_reply_with_name="Hello, {name}! Nice to meet you",
                 command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
-                command_list_reply="*echo <message>\n*intro [name]\n*cmd",
+                command_list_reply="*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>",
+                command_read_password_hash="",
                 poll_interval_seconds=1.0,
                 log_level="INFO",
             )
@@ -183,7 +189,7 @@ class OnTextMessageTests(unittest.TestCase):
                 channelIndex=2,
             )
 
-            with sqlite3.connect(settings.message_db_file) as connection:
+            with closing(sqlite3.connect(settings.message_db_file)) as connection:
                 rows = connection.execute(
                     "SELECT sender_short, sender_full, text FROM messages"
                 ).fetchall()
@@ -206,7 +212,8 @@ class OnTextMessageTests(unittest.TestCase):
                 command_echo_reply="{message}",
                 command_intro_reply_with_name="Hello, {name}! Nice to meet you",
                 command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
-                command_list_reply="*echo <message>\n*intro [name]\n*cmd",
+                command_list_reply="*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>",
+                command_read_password_hash="",
                 poll_interval_seconds=1.0,
                 log_level="INFO",
             )
@@ -244,7 +251,8 @@ class OnTextMessageTests(unittest.TestCase):
                 command_echo_reply="{message}",
                 command_intro_reply_with_name="Hello, {name}! Nice to meet you",
                 command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
-                command_list_reply="*echo <message>\n*intro [name]\n*cmd",
+                command_list_reply="*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>",
+                command_read_password_hash="",
                 poll_interval_seconds=1.0,
                 log_level="INFO",
             )
@@ -284,7 +292,8 @@ class OnTextMessageTests(unittest.TestCase):
                 command_echo_reply="{message}",
                 command_intro_reply_with_name="Hello, {name}! Nice to meet you",
                 command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
-                command_list_reply="*echo <message>\n*intro [name]\n*cmd",
+                command_list_reply="*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>",
+                command_read_password_hash="",
                 poll_interval_seconds=1.0,
                 log_level="INFO",
             )
@@ -322,7 +331,8 @@ class OnTextMessageTests(unittest.TestCase):
                 command_echo_reply="{message}",
                 command_intro_reply_with_name="Hello, {name}! Nice to meet you",
                 command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
-                command_list_reply="*echo <message>\n*intro [name]\n*cmd",
+                command_list_reply="*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>",
+                command_read_password_hash="",
                 poll_interval_seconds=1.0,
                 log_level="INFO",
             )
@@ -360,7 +370,8 @@ class OnTextMessageTests(unittest.TestCase):
                 command_echo_reply="{message}",
                 command_intro_reply_with_name="Hello, {name}! Nice to meet you",
                 command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
-                command_list_reply="*echo <message>\n*intro [name]\n*cmd",
+                command_list_reply="*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>",
+                command_read_password_hash="",
                 poll_interval_seconds=1.0,
                 log_level="INFO",
             )
@@ -378,10 +389,115 @@ class OnTextMessageTests(unittest.TestCase):
             app.on_text_message(packet, interface)
 
             interface.sendText.assert_called_once_with(
-                "*echo <message>\n*intro [name]\n*cmd",
+                "*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>",
                 destinationId="^all",
                 channelIndex=2,
             )
+
+    def test_read_command_returns_recent_saved_messages_in_direct_message(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings = Settings(
+                transport="tcp",
+                host="meshtastic.local",
+                port=4403,
+                serial_port=None,
+                connect_timeout_seconds=30,
+                log_file=Path(temp_dir) / "messages.log",
+                message_db_file=Path(temp_dir) / "messages.db",
+                reply_message="fallback",
+                command_prefix="*",
+                command_echo_reply="{message}",
+                command_intro_reply_with_name="Hello, {name}! Nice to meet you",
+                command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
+                command_list_reply="*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>",
+                command_read_password_hash=hash_read_password("secret-pass"),
+                poll_interval_seconds=1.0,
+                log_level="INFO",
+            )
+            with closing(sqlite3.connect(settings.message_db_file)) as connection:
+                connection.execute(
+                    """
+                    CREATE TABLE messages (
+                        sender_short TEXT NOT NULL,
+                        sender_full TEXT NOT NULL,
+                        text TEXT NOT NULL,
+                        receive_time TEXT NOT NULL
+                    )
+                    """
+                )
+                connection.executemany(
+                    """
+                    INSERT INTO messages (
+                        sender_short,
+                        sender_full,
+                        text,
+                        receive_time
+                    ) VALUES (?, ?, ?, ?)
+                    """,
+                    [
+                        ("ada", "Ada Lovelace", "third", "2026-05-11T10:00:00+00:00"),
+                        ("bob", "Bob", "second", "2026-05-11T09:00:00+00:00"),
+                        ("cy", "Cy", "first", "2026-05-11T08:00:00+00:00"),
+                    ],
+                )
+                connection.commit()
+
+            app = MeshSecretaryApp(settings)
+            interface = types.SimpleNamespace(sendText=Mock())
+            packet = {
+                "fromId": "!sender",
+                "from": 123,
+                "toId": "!secretary",
+                "to": 456,
+                "channelIndex": 1,
+                "decoded": {"text": "*read secret-pass 1"},
+            }
+
+            app.on_text_message(packet, interface)
+
+            interface.sendText.assert_called_once_with(
+                "2026-05-11 09:00Z bob: second\n2026-05-11 08:00Z cy: first",
+                destinationId="!sender",
+                channelIndex=1,
+            )
+            self.assertTrue(settings.log_file.exists())
+
+    def test_read_command_is_ignored_on_broadcast_channel(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings = Settings(
+                transport="tcp",
+                host="meshtastic.local",
+                port=4403,
+                serial_port=None,
+                connect_timeout_seconds=30,
+                log_file=Path(temp_dir) / "messages.log",
+                message_db_file=Path(temp_dir) / "messages.db",
+                reply_message="fallback",
+                command_prefix="*",
+                command_echo_reply="{message}",
+                command_intro_reply_with_name="Hello, {name}! Nice to meet you",
+                command_intro_reply_without_name="Hello! I'm meshsecretary, what is your name? Please reply with *intro [name].",
+                command_list_reply="*echo <message>\n*intro [name]\n*cmd\n*read <password> <N>",
+                command_read_password_hash=hash_read_password("secret-pass"),
+                poll_interval_seconds=1.0,
+                log_level="INFO",
+            )
+            app = MeshSecretaryApp(settings)
+            interface = types.SimpleNamespace(sendText=Mock())
+            packet = {
+                "fromId": "!sender",
+                "from": 123,
+                "toId": "^all",
+                "to": 0xFFFFFFFF,
+                "channel": 2,
+                "decoded": {"text": "*read secret-pass 0"},
+            }
+
+            app.on_text_message(packet, interface)
+
+            interface.sendText.assert_not_called()
+            self.assertTrue(settings.log_file.exists())
+            self.assertFalse(settings.message_db_file.exists())
 
 
 if __name__ == "__main__":

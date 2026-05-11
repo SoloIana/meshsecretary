@@ -1,6 +1,47 @@
 #!/bin/sh
 set -eu
 
+CONFIG_PATH="/etc/meshsecretary/config.ini"
+APP_ROOT="/usr/lib/meshsecretary/app"
+
+generated_password="$(
+    /usr/bin/python3 - "$CONFIG_PATH" "$APP_ROOT" <<'PY'
+import configparser
+import sys
+from pathlib import Path
+
+config_path = Path(sys.argv[1])
+app_root = Path(sys.argv[2])
+sys.path.insert(0, str(app_root))
+
+from meshsecretary.security import generate_read_password, hash_read_password
+
+parser = configparser.ConfigParser()
+if not parser.read(config_path):
+    raise SystemExit(0)
+
+if not parser.has_section("commands"):
+    parser.add_section("commands")
+
+current_hash = parser.get("commands", "read_password_hash", fallback="").strip()
+if current_hash:
+    raise SystemExit(0)
+
+password = generate_read_password()
+parser.set("commands", "read_password_hash", hash_read_password(password))
+
+with config_path.open("w", encoding="utf-8") as handle:
+    parser.write(handle)
+
+print(password)
+PY
+)"
+
+if [ -n "$generated_password" ]; then
+    echo "meshsecretary: generated read password: $generated_password"
+    echo "meshsecretary: only the password hash was saved to $CONFIG_PATH"
+fi
+
 if command -v systemctl >/dev/null 2>&1; then
     systemctl daemon-reload >/dev/null 2>&1 || true
 fi

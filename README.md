@@ -39,7 +39,7 @@ Edit [`config.ini`](/Users/iana/Development/meshsecretary/config.ini) to control
 - the command log filename
 - the SQLite database filename for non-command messages
 - the automatic reply text
-- command-triggered replies such as `*echo`, `*intro`, and `*cmd`
+- command-triggered replies such as `*echo`, `*intro`, `*cmd`, and `*read`
 
 Example TCP config:
 
@@ -107,6 +107,12 @@ Each non-command text message is inserted into the configured SQLite database
 with `sender_short`, `sender_full`, `text`, and `receive_time`. Messages that
 match a configured command are written to the configured log file instead.
 
+The `*read <password> <N>` command only works in a direct personal message.
+When the password matches, MeshSecretary reads saved SQLite messages from
+newest to oldest, skips the newest `N` rows, and returns as many of the
+remaining rows as fit in one Meshtastic text packet. In public channels it
+ignores `*read`, logs the command, and does not save it to SQLite.
+
 ## Ubuntu Service Package
 
 This repository includes a small Debian package builder that assembles a
@@ -142,6 +148,10 @@ The package installs:
 The packaged service runs as a hardened `DynamicUser` and is granted access to
 USB serial radios through Ubuntu's `dialout` group.
 
+During `.deb` installation, the `postinst` script generates a 128-bit `*read`
+password, stores only a PBKDF2-SHA256 hash in `/etc/meshsecretary/config.ini`,
+and prints the generated password once during install.
+
 After installation, edit `/etc/meshsecretary/config.ini` if needed, then
 enable the service:
 
@@ -156,3 +166,32 @@ set `serial_port` to something like `/dev/ttyUSB0` or `/dev/ttyACM0`.
 Command logs are written to `/var/log/meshsecretary/messages.log` by default,
 non-command messages are stored in `/var/log/meshsecretary/messages.db`, and
 the service also logs to the system journal.
+
+## Manual Read Password Generation
+
+Generate a new 128-bit password:
+
+```bash
+python3 - <<'PY'
+import secrets
+print(secrets.token_urlsafe(16))
+PY
+```
+
+Generate a PBKDF2-SHA256 hash for that password:
+
+```bash
+python3 - <<'PY'
+import getpass
+import hashlib
+import secrets
+
+password = getpass.getpass("Read password: ")
+salt = secrets.token_bytes(16)
+digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 200000)
+print(f"read_password_hash = pbkdf2_sha256$200000${salt.hex()}${digest.hex()}")
+PY
+```
+
+Paste the resulting `read_password_hash = ...` line into the `[commands]`
+section of `/etc/meshsecretary/config.ini`, then restart the service.

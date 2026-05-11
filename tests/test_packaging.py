@@ -58,6 +58,22 @@ class UbuntuPackagingTests(unittest.TestCase):
         self.assertIn("DynamicUser=yes", service_text)
         self.assertIn("SupplementaryGroups=dialout", service_text)
 
+    def test_packaged_config_exposes_read_password_hash_setting(self) -> None:
+        config_path = (
+            Path(__file__).resolve().parents[1]
+            / "packaging"
+            / "ubuntu"
+            / "rootfs"
+            / "etc"
+            / "meshsecretary"
+            / "config.ini"
+        )
+
+        config_text = config_path.read_text(encoding="utf-8")
+
+        self.assertIn("*read <password> <N>", config_text)
+        self.assertIn("read_password_hash =", config_text)
+
     def test_deb_builder_uses_requested_architecture_in_filename_and_metadata(self) -> None:
         repo_root = Path(__file__).resolve().parents[1]
         build_deb = load_build_deb_module()
