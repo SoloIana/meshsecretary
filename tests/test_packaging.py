@@ -6,6 +6,9 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+import argparse
+from typing import Dict
+from unittest.mock import patch
 
 
 def load_build_deb_module():
@@ -23,9 +26,9 @@ def load_build_deb_module():
     return module
 
 
-def read_ar_members(archive_path: Path) -> dict[str, bytes]:
+def read_ar_members(archive_path: Path) -> Dict[str, bytes]:
     payload = archive_path.read_bytes()
-    members: dict[str, bytes] = {}
+    members: Dict[str, bytes] = {}
     offset = 8
 
     while offset < len(payload):
@@ -41,6 +44,40 @@ def read_ar_members(archive_path: Path) -> dict[str, bytes]:
 
 
 class UbuntuPackagingTests(unittest.TestCase):
+    def test_normalize_python_version_accepts_minor_version(self) -> None:
+        build_deb = load_build_deb_module()
+
+        self.assertEqual(build_deb.normalize_python_version("3.8"), "3.8")
+
+    def test_normalize_python_version_rejects_invalid_value(self) -> None:
+        build_deb = load_build_deb_module()
+
+        with self.assertRaises(argparse.ArgumentTypeError):
+            build_deb.normalize_python_version("3")
+
+    def test_find_site_packages_uses_requested_python_version(self) -> None:
+        build_deb = load_build_deb_module()
+
+        with tempfile.TemporaryDirectory() as temp_dir_name:
+            site_packages = Path(temp_dir_name)
+            with patch.object(
+                build_deb.sysconfig,
+                "get_paths",
+                return_value={"purelib": str(site_packages)},
+            ):
+                self.assertEqual(
+                    build_deb.find_site_packages("3.8"),
+                    site_packages,
+                )
+
+    def test_should_reexec_with_uv_when_python_version_differs(self) -> None:
+        build_deb = load_build_deb_module()
+
+        with patch.object(build_deb.sys, "version_info", (3, 14, 0)):
+            self.assertTrue(build_deb.should_reexec_with_uv("3.8", False))
+            self.assertFalse(build_deb.should_reexec_with_uv("3.14", False))
+            self.assertFalse(build_deb.should_reexec_with_uv("3.8", True))
+
     def test_systemd_unit_allows_access_to_usb_serial_devices(self) -> None:
         service_path = (
             Path(__file__).resolve().parents[1]
@@ -82,12 +119,13 @@ class UbuntuPackagingTests(unittest.TestCase):
         build_deb = load_build_deb_module()
 
         with tempfile.TemporaryDirectory() as temp_dir_name:
-            package_path = build_deb.build_package(
-                repo_root,
-                Path(temp_dir_name),
-                "Test Maintainer <test@example.invalid>",
-                "amd64",
-            )
+            with patch.object(build_deb, "VENDORED_PACKAGES", []):
+                package_path = build_deb.build_package(
+                    repo_root,
+                    Path(temp_dir_name),
+                    "Test Maintainer <test@example.invalid>",
+                    "amd64",
+                )
 
             self.assertEqual(package_path.name, "meshsecretary_0.1.0_amd64.deb")
             self.assertTrue(package_path.exists())
@@ -99,7 +137,15 @@ class UbuntuPackagingTests(unittest.TestCase):
             )
             control_text = control_tar.extractfile("control").read().decode("utf-8")
             self.assertIn("Architecture: amd64", control_text)
-            self.assertIn("Depends: python3 (>= 3.14), systemd", control_text)
+            self.assertIn("Depends: python3 (>= 3.8), systemd", control_text)
+
+    def test_load_python_dependency_uses_requested_override(self) -> None:
+        build_deb = load_build_deb_module()
+
+        self.assertEqual(
+            build_deb.load_python_dependency("3.8"),
+            "python3 (>= 3.8)",
+        )
 
 
 if __name__ == "__main__":

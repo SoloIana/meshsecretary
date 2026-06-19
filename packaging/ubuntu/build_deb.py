@@ -6,9 +6,17 @@ import math
 from pathlib import Path
 import re
 import shutil
+import subprocess
+import sys
+import sysconfig
 import tarfile
 import tempfile
-import tomllib
+from typing import Dict, List, Optional, Sequence, Tuple
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # pragma: no cover - Python 3.11+ uses tomllib
+    import tomli as tomllib
 
 
 PACKAGE_NAME = "meshsecretary"
@@ -47,6 +55,20 @@ def parse_args() -> argparse.Namespace:
         default="amd64",
         help="Debian package architecture to write into control metadata.",
     )
+    parser.add_argument(
+        "--python",
+        dest="python_version",
+        type=normalize_python_version,
+        help=(
+            "Target Python minor version for vendored site-packages and Debian "
+            "dependency metadata, for example 3.12."
+        ),
+    )
+    parser.add_argument(
+        "--_python-resolved",
+        action="store_true",
+        help=argparse.SUPPRESS,
+    )
     return parser.parse_args()
 
 
@@ -59,25 +81,41 @@ def load_version(root: Path) -> str:
     return data["project"]["version"]
 
 
-def load_python_dependency(root: Path) -> str:
+def load_default_python_version(root: Path) -> str:
     requires_python = load_pyproject(root)["project"]["requires-python"]
     match = re.fullmatch(r">=\s*(\d+\.\d+)", requires_python)
     if match is None:
         raise ValueError(f"Unsupported requires-python format: {requires_python}")
-    return f"python3 (>= {match.group(1)})"
+    return match.group(1)
 
 
-def load_pyproject(root: Path) -> dict:
+def load_python_dependency(python_version: str) -> str:
+    return f"python3 (>= {python_version})"
+
+
+def load_pyproject(root: Path) -> Dict[str, object]:
     pyproject = root / "pyproject.toml"
     with pyproject.open("rb") as handle:
         return tomllib.load(handle)
 
 
-def find_site_packages(root: Path) -> Path:
-    matches = sorted((root / ".venv" / "lib").glob("python*/site-packages"))
-    if not matches:
-        raise FileNotFoundError("Could not locate .venv/lib/python*/site-packages")
-    return matches[-1]
+def find_site_packages(python_version: str) -> Path:
+    site_packages = Path(sysconfig.get_paths()["purelib"])
+    if not site_packages.is_dir():
+        raise FileNotFoundError(
+            f"Could not locate the active site-packages directory for Python {python_version}: "
+            f"{site_packages}"
+        )
+    return site_packages
+
+
+def normalize_python_version(value: str) -> str:
+    normalized = value.strip()
+    if re.fullmatch(r"\d+\.\d+", normalized) is None:
+        raise argparse.ArgumentTypeError(
+            f"Expected a Python minor version like 3.12, got: {value!r}"
+        )
+    return normalized
 
 
 def clean_copy(source: Path, destination: Path) -> None:
@@ -119,8 +157,8 @@ def stage_application(root: Path, data_root: Path) -> None:
     clean_copy(root / "README.md", doc_root / "README.md")
 
 
-def stage_vendored_packages(root: Path, data_root: Path) -> None:
-    site_packages = find_site_packages(root)
+def stage_vendored_packages(root: Path, data_root: Path, python_version: str) -> None:
+    site_packages = find_site_packages(python_version)
     vendor_root = data_root / "usr" / "lib" / PACKAGE_NAME / "vendor"
     vendor_root.mkdir(parents=True, exist_ok=True)
 
@@ -131,7 +169,7 @@ def stage_vendored_packages(root: Path, data_root: Path) -> None:
         clean_copy(source, vendor_root / package_name)
 
 
-def iter_files(root: Path) -> list[Path]:
+def iter_files(root: Path) -> List[Path]:
     return sorted(path for path in root.rglob("*") if path.is_file())
 
 
@@ -151,10 +189,11 @@ def write_control_files(
     version: str,
     maintainer: str,
     architecture: str,
+    python_version: str,
 ) -> None:
     total_bytes = sum(path.stat().st_size for path in iter_files(data_root))
     installed_size = max(1, math.ceil(total_bytes / 1024))
-    python_dependency = load_python_dependency(root)
+    python_dependency = load_python_dependency(python_version)
     control_text = "\n".join(
         [
             f"Package: {PACKAGE_NAME}",
@@ -208,7 +247,7 @@ def ar_header(name: str, size: int, mode: int = 0o100644) -> bytes:
     return b"".join(fields)
 
 
-def write_ar_archive(destination: Path, members: list[tuple[str, bytes]]) -> None:
+def write_ar_archive(destination: Path, members: List[Tuple[str, bytes]]) -> None:
     with destination.open("wb") as handle:
         handle.write(b"!<arch>\n")
         for name, payload in members:
@@ -223,8 +262,10 @@ def build_package(
     output_dir: Path,
     maintainer: str,
     architecture: str,
+    python_version: Optional[str] = None,
 ) -> Path:
     version = load_version(root)
+    resolved_python_version = python_version or load_default_python_version(root)
     output_dir.mkdir(parents=True, exist_ok=True)
 
     with tempfile.TemporaryDirectory() as temp_dir_name:
@@ -236,8 +277,16 @@ def build_package(
 
         stage_rootfs(root, data_root)
         stage_application(root, data_root)
-        stage_vendored_packages(root, data_root)
-        write_control_files(root, data_root, control_root, version, maintainer, architecture)
+        stage_vendored_packages(root, data_root, resolved_python_version)
+        write_control_files(
+            root,
+            data_root,
+            control_root,
+            version,
+            maintainer,
+            architecture,
+            resolved_python_version,
+        )
 
         data_tar = temp_dir / "data.tar.gz"
         control_tar = temp_dir / "control.tar.gz"
@@ -257,13 +306,47 @@ def build_package(
 def main() -> None:
     args = parse_args()
     root = repo_root()
+    target_python_version = args.python_version or load_default_python_version(root)
+    if should_reexec_with_uv(target_python_version, args._python_resolved):
+        rerun_with_uv(root, target_python_version, sys.argv[1:])
+
     package_path = build_package(
         root,
         args.output_dir,
         args.maintainer,
         args.architecture,
+        target_python_version,
     )
     print(package_path)
+
+
+def current_python_version() -> str:
+    version_info = sys.version_info
+    major = getattr(version_info, "major", version_info[0])
+    minor = getattr(version_info, "minor", version_info[1])
+    return f"{major}.{minor}"
+
+
+def should_reexec_with_uv(target_python_version: str, already_resolved: bool) -> bool:
+    return not already_resolved and current_python_version() != target_python_version
+
+
+def rerun_with_uv(root: Path, target_python_version: str, original_args: Sequence[str]) -> None:
+    forwarded_args = [arg for arg in original_args if not arg.startswith("--python")]
+    command = [
+        "uv",
+        "run",
+        "--python",
+        target_python_version,
+        "python",
+        str(Path(__file__).resolve()),
+        *forwarded_args,
+        "--python",
+        target_python_version,
+        "--_python-resolved",
+    ]
+    subprocess.run(command, cwd=root, check=True)
+    raise SystemExit(0)
 
 
 if __name__ == "__main__":

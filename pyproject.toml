@@ -7,9 +7,10 @@ name = "meshsecretary"
 version = "0.1.0"
 description = "A Meshtastic secretary that logs messages and replies automatically."
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.8"
 dependencies = [
   "meshtastic",
+  "tomli>=2.0,<3; python_version < '3.11'",
 ]
 
 [project.scripts]

@@ -9,6 +9,7 @@ import time
 from datetime import datetime, timezone
 from importlib import import_module
 from pathlib import Path
+from typing import Dict, List, Optional
 
 from meshsecretary.config import Settings, Transport
 from meshsecretary.packets import (
@@ -36,8 +37,8 @@ class MeshSecretaryApp:
         self.settings = settings
         self._keep_running = True
         self._interface = None
-        self._local_node_num: int | None = None
-        self._command_password_sessions: dict[str, float] = {}
+        self._local_node_num: Optional[int] = None
+        self._command_password_sessions: Dict[str, float] = {}
 
     def run(self) -> None:
         from pubsub import pub
@@ -280,7 +281,7 @@ class MeshSecretaryApp:
 
         return self._read_command_file(file_path, start_line)
 
-    def _verify_command_password(self, packet, password: str | None) -> str | None:
+    def _verify_command_password(self, packet, password: Optional[str]) -> Optional[str]:
         if not self.settings.command_read_password_hash:
             return "Read access is not configured."
         if password is None:
@@ -292,7 +293,7 @@ class MeshSecretaryApp:
         self._remember_command_auth(packet)
         return None
 
-    def _list_command_files(self) -> list[str]:
+    def _list_command_files(self) -> List[str]:
         if not _COMMAND_FILES_DIR.exists():
             return []
 
@@ -302,7 +303,7 @@ class MeshSecretaryApp:
             if child.is_file() and not child.name.startswith(".")
         )
 
-    def _resolve_command_file(self, filename: str) -> Path | None:
+    def _resolve_command_file(self, filename: str) -> Optional[Path]:
         if (
             not filename
             or filename.startswith(".")
@@ -324,8 +325,8 @@ class MeshSecretaryApp:
             empty_message="File is empty.",
         )
 
-    def _fit_lines_to_payload(self, lines: list[str], empty_message: str) -> str:
-        reply_lines: list[str] = []
+    def _fit_lines_to_payload(self, lines: List[str], empty_message: str) -> str:
+        reply_lines: List[str] = []
         for line in lines:
             candidate = line if not reply_lines else "\n".join([*reply_lines, line])
             if len(candidate.encode("utf-8")) <= _MESHTASTIC_TEXT_PAYLOAD_LIMIT:
@@ -362,7 +363,7 @@ class MeshSecretaryApp:
         if not rows:
             return "No saved messages."
 
-        reply_lines: list[str] = []
+        reply_lines: List[str] = []
         for row in rows:
             line = self._format_saved_message_line(*row)
             candidate = line if not reply_lines else "\n".join([*reply_lines, line])
@@ -450,7 +451,7 @@ class MeshSecretaryApp:
             return False
         return True
 
-    def _command_session_key(self, packet) -> str | None:
+    def _command_session_key(self, packet) -> Optional[str]:
         sender_id = packet.get("fromId")
         if sender_id:
             return str(sender_id)
@@ -473,7 +474,7 @@ class MeshSecretaryApp:
         return match
 
     def _build_interface(self):
-        if self.settings.transport is Transport.SERIAL:
+        if self.settings.transport == Transport.SERIAL:
             serial_interface = import_module("meshtastic.serial_interface")
             kwargs = {"timeout": self.settings.connect_timeout_seconds}
             if self.settings.serial_port is not None:
@@ -488,7 +489,7 @@ class MeshSecretaryApp:
         )
 
     def _log_connection_target(self) -> None:
-        if self.settings.transport is Transport.SERIAL:
+        if self.settings.transport == Transport.SERIAL:
             if self.settings.serial_port is None:
                 logging.info(
                     "Connecting to Meshtastic node over USB serial using auto-discovery"

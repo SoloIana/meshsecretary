@@ -10,7 +10,7 @@ useful for ESP32-based Meshtastic nodes connected directly over USB.
 
 ## Setup
 
-1. Use Python 3.14.
+1. Use Python 3.8 or newer.
 2. Create and activate a virtual environment.
 3. Install the project:
 
@@ -136,6 +136,21 @@ uv run python packaging/ubuntu/build_deb.py
 The builder vendors runtime dependencies from the local `.venv`, then writes a
 package like `dist/meshsecretary_0.1.0_amd64.deb`.
 
+To build a Debian package for Ubuntu 20.04-style systems, target Python 3.8:
+
+```bash
+uv sync --group dev --python 3.8
+uv run python packaging/ubuntu/build_deb.py --python 3.8
+```
+
+To build a Debian package that vendors Python 3.12 dependencies instead, pass
+`--python 3.12`:
+
+```bash
+uv sync --group dev --python 3.12
+uv run python packaging/ubuntu/build_deb.py --python 3.12
+```
+
 Install it on Ubuntu:
 
 ```bash
@@ -145,7 +160,6 @@ sudo apt install ./dist/meshsecretary_0.1.0_amd64.deb
 GitHub Actions builds the Debian package automatically for pull requests and
 pushes to `main`, and publishes the `amd64` `.deb` to a GitHub Release when
 you push a tag like `v0.1.0`.
-```
 
 The package installs:
 

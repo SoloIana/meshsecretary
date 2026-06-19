@@ -2,21 +2,22 @@ from __future__ import annotations
 
 from configparser import ConfigParser
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import Enum
 from pathlib import Path
+from typing import Optional
 
 
-class Transport(StrEnum):
+class Transport(str, Enum):
     TCP = "tcp"
     SERIAL = "serial"
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class Settings:
     transport: Transport
     host: str
     port: int
-    serial_port: str | None
+    serial_port: Optional[str]
     connect_timeout_seconds: int
     log_file: Path
     message_db_file: Path

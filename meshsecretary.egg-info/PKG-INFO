@@ -2,7 +2,7 @@ Metadata-Version: 2.4
 Name: meshsecretary
 Version: 0.1.0
 Summary: A Meshtastic secretary that logs messages and replies automatically.
-Requires-Python: >=3.14
+Requires-Python: >=3.12
 Description-Content-Type: text/markdown
 Requires-Dist: meshtastic
 
@@ -116,15 +116,18 @@ Each non-command text message is inserted into the configured SQLite database
 with `sender_short`, `sender_full`, `text`, and `receive_time`. Messages that
 match a configured command are written to the configured log file instead.
 
-The `*read <password> <N>`, `*ls <password>`, and
-`*cat <password> <filename> [N]` commands only work in a direct personal
-message. When the password matches, `*read` reads saved SQLite messages from
-newest to oldest, skips the newest `N` rows, and returns as many of the
-remaining rows as fit in one Meshtastic text packet. `*ls` returns the
-newline-separated list of non-hidden files in `/var/lib/meshsecretary`.
-`*cat` returns file contents starting at line `N` (default `1`) and stops at
-the Meshtastic payload limit. In public channels MeshSecretary ignores these
-commands, logs them, and does not save them to SQLite.
+The `*read [password] <N>`, `*ls [password]`, and
+`*cat [password] <filename> [N]` commands only work in a direct personal
+message. After a password is accepted in a DM chat, the same sender can omit
+it for later `read`, `ls`, and `cat` commands in that same DM thread until
+the configured `password_session_seconds` timeout expires. When access is
+granted, `*read` reads saved SQLite messages from newest to oldest, skips the
+newest `N` rows, and returns as many of the remaining rows as fit in one
+Meshtastic text packet. `*ls` returns the newline-separated list of non-hidden
+files in `/var/lib/meshsecretary`. `*cat` returns file contents starting at
+line `N` (default `1`) and stops at the Meshtastic payload limit. In public
+channels MeshSecretary ignores these commands, logs them, and does not save
+them to SQLite.
 
 ## Ubuntu Service Package
 
@@ -140,6 +143,14 @@ uv run python packaging/ubuntu/build_deb.py
 
 The builder vendors runtime dependencies from the local `.venv`, then writes a
 package like `dist/meshsecretary_0.1.0_amd64.deb`.
+
+To build a Debian package that vendors Python 3.12 dependencies instead, sync
+the environment for that interpreter first and then pass `--python 3.12`:
+
+```bash
+uv sync --group dev --python 3.12
+uv run python packaging/ubuntu/build_deb.py --python 3.12
+```
 
 Install it on Ubuntu:
 

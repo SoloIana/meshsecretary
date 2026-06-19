@@ -8,8 +8,34 @@ on:
   workflow_dispatch:
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.8", "3.14"]
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      - name: Run tests
+        run: uv run pytest
+
   build-deb:
     runs-on: ubuntu-latest
+    needs: test
 
     steps:
       - name: Check out repository
@@ -26,15 +52,12 @@ jobs:
       - name: Install dependencies
         run: uv sync --group dev
 
-      - name: Run tests
-        run: uv run pytest
-
-      - name: Build amd64 Debian package
-        run: uv run python packaging/ubuntu/build_deb.py --architecture amd64
+      - name: Build Ubuntu 20.04-compatible amd64 Debian package
+        run: uv run python packaging/ubuntu/build_deb.py --architecture amd64 --python 3.8
 
       - name: Upload Debian artifact
         uses: actions/upload-artifact@v4
         with:
-          name: meshsecretary-deb-amd64
+          name: meshsecretary-deb-amd64-py38
           path: dist/*.deb
           if-no-files-found: error

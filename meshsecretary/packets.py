@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Dict, Optional, Tuple, Union
 
 
-type Packet = dict[str, Any]
-type PacketAddress = str | int | None
+Packet = Dict[str, Any]
+PacketAddress = Optional[Union[str, int]]
 
 BROADCAST_ADDR = "^all"
 BROADCAST_NUM = 0xFFFFFFFF
@@ -44,7 +44,7 @@ def reply_channel(packet: Packet) -> int:
         return 0
 
 
-def sender_names(packet: Packet, interface: Any) -> tuple[str, str]:
+def sender_names(packet: Packet, interface: Any) -> Tuple[str, str]:
     user = packet.get("user")
     if not isinstance(user, dict):
         user = _lookup_sender_user(packet, interface)
@@ -58,13 +58,13 @@ def sender_names(packet: Packet, interface: Any) -> tuple[str, str]:
     return str(long_name), str(short_name)
 
 
-def packet_from_local_node(packet: Packet, local_node_num: int | None) -> bool:
+def packet_from_local_node(packet: Packet, local_node_num: Optional[int]) -> bool:
     if local_node_num is None:
         return False
     return packet.get("from") == local_node_num
 
 
-def format_log_line(packet: Packet, text: str, now: datetime | None = None) -> str:
+def format_log_line(packet: Packet, text: str, now: Optional[datetime] = None) -> str:
     timestamp = (now or datetime.now(timezone.utc)).isoformat()
     sender_id = packet.get("fromId", "unknown")
     sender_num = packet.get("from", "unknown")
@@ -77,7 +77,7 @@ def format_log_line(packet: Packet, text: str, now: datetime | None = None) -> s
     )
 
 
-def _lookup_sender_user(packet: Packet, interface: Any) -> dict[str, Any] | None:
+def _lookup_sender_user(packet: Packet, interface: Any) -> Optional[Dict[str, Any]]:
     sender_id = packet.get("fromId")
     sender_num = packet.get("from")
 
