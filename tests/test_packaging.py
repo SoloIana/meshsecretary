@@ -147,6 +147,17 @@ class UbuntuPackagingTests(unittest.TestCase):
             "python3 (>= 3.8)",
         )
 
+    def test_qemu_runner_targets_ubuntu_20_04_cloud_image(self) -> None:
+        script_path = Path(__file__).resolve().parents[1] / "qemu-run.sh"
+
+        script_text = script_path.read_text(encoding="utf-8")
+
+        self.assertIn("focal-server-cloudimg-amd64.img", script_text)
+        self.assertIn("qemu-system-x86_64", script_text)
+        self.assertIn("python3 -m venv", script_text)
+        self.assertIn("--usb-node", script_text)
+        self.assertIn('-chardev "tty,id=meshusb,path=${USB_NODE}"', script_text)
+
 
 if __name__ == "__main__":
     unittest.main()

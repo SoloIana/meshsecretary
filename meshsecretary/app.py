@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import closing
+import inspect
 import logging
 import re
 import signal
@@ -28,6 +29,19 @@ from meshsecretary.security import verify_read_password
 _NO_COMMAND_REPLY = object()
 _MESHTASTIC_TEXT_PAYLOAD_LIMIT = 233
 _COMMAND_FILES_DIR = Path("/var/lib/meshsecretary")
+
+
+def _add_timeout_if_supported(interface_callable, kwargs: dict, timeout_seconds: float) -> None:
+    try:
+        signature = inspect.signature(interface_callable)
+    except (TypeError, ValueError):
+        return
+    parameters = signature.parameters
+    accepts_var_keyword = any(
+        parameter.kind == inspect.Parameter.VAR_KEYWORD for parameter in parameters.values()
+    )
+    if "timeout" in parameters or accepts_var_keyword:
+        kwargs["timeout"] = timeout_seconds
 
 
 class MeshSecretaryApp:
@@ -476,17 +490,24 @@ class MeshSecretaryApp:
     def _build_interface(self):
         if self.settings.transport == Transport.SERIAL:
             serial_interface = import_module("meshtastic.serial_interface")
-            kwargs = {"timeout": self.settings.connect_timeout_seconds}
+            kwargs = {}
             if self.settings.serial_port is not None:
                 kwargs["devPath"] = self.settings.serial_port
+            _add_timeout_if_supported(
+                serial_interface.SerialInterface,
+                kwargs,
+                self.settings.connect_timeout_seconds,
+            )
             return serial_interface.SerialInterface(**kwargs)
 
         tcp_interface = import_module("meshtastic.tcp_interface")
-        return tcp_interface.TCPInterface(
-            hostname=self.settings.host,
-            portNumber=self.settings.port,
-            timeout=self.settings.connect_timeout_seconds,
+        kwargs = {"hostname": self.settings.host, "portNumber": self.settings.port}
+        _add_timeout_if_supported(
+            tcp_interface.TCPInterface,
+            kwargs,
+            self.settings.connect_timeout_seconds,
         )
+        return tcp_interface.TCPInterface(**kwargs)
 
     def _log_connection_target(self) -> None:
         if self.settings.transport == Transport.SERIAL:
